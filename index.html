@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#060e15" />
+    <meta name="description" content="Brian Bland. A small, living computer you can take apart." />
+    <title>brianb.land — Brian Bland</title>
+    <link rel="icon" type="image/svg+xml" href="/chip.svg" />
+  </head>
+  <body>
+    <main>
+      <canvas id="board" aria-hidden="true"></canvas>
+      <canvas
+        id="screen"
+        tabindex="0"
+        role="button"
+        aria-label="brianb.land — Inspect computer"
+      ></canvas>
+      <div id="glass"></div>
+      <header>
+        <nav>
+          <a href="https://github.com/brianbland" target="_blank" rel="noopener noreferrer"
+            >GitHub <svg viewBox="0 0 16 16"><path d="M3 13 13 3M4 3h9v9" /></svg
+          ></a>
+          <a href="https://x.com/brianisbland" target="_blank" rel="noopener noreferrer"
+            >X <svg viewBox="0 0 16 16"><path d="M3 13 13 3M4 3h9v9" /></svg
+          ></a>
+        </nav>
+      </header>
+      <div id="hardware"></div>
+      <footer>
+        <button id="shuffle" aria-label="Reroll landscape" title="Reroll landscape">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M2 6h3q3 0 5 3m4 6q2 3 5 3h3m-4-4 4 4-4 4M2 18h3c6 0 7-12 14-12h3m-4-4 4 4-4 4" />
+          </svg>
+        </button>
+        <button id="repair" aria-label="Repair display" title="Repair display" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M7 4H3v14h18v-6M8 21h8M12 21v-3M9 12a7 7 0 0 1 11-6l1 1M21 2v5h-5" />
+          </svg>
+        </button>
+        <button id="audio" aria-pressed="false">
+          <svg viewBox="0 0 22 20"><path d="M2 8v4m4-7v10m5-13v16m5-13v10m4-7v4" /></svg
+          ><span>Play music</span>
+        </button>
+      </footer>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

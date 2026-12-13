@@ -1,0 +1,243 @@
+@import '@fontsource/ibm-plex-mono/latin-500.css';
+@import '@fontsource/ibm-plex-mono/latin-600.css';
+* {
+  box-sizing: border-box;
+}
+:root {
+  font:
+    500 14px 'IBM Plex Mono',
+    monospace;
+  color: #e2fff4;
+  background: #04090e;
+  --green: #58ffb4;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --pad: clamp(24px, 3.6vw, 72px);
+  color-scheme: dark;
+}
+body {
+  margin: 0;
+  overflow: hidden;
+  user-select: none;
+}
+main,
+canvas,
+#glass {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+main {
+  /* The zoomed board must never scroll the hit targets under a finger. */
+  overflow: hidden;
+  overflow: clip;
+  isolation: isolate;
+}
+#screen {
+  touch-action: none;
+  outline: none;
+  cursor: crosshair;
+}
+#screen:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: -6px;
+}
+#glass {
+  pointer-events: none;
+  background:
+    repeating-linear-gradient(0deg, transparent 0px 2px, #020a1340 2px 3px),
+    repeating-linear-gradient(90deg, #ff000008 0 1px, #00ff0007 1px 2px, #0000ff09 2px 3px);
+  opacity: 0.65;
+}
+#glass[data-layout='0'],
+#glass[data-layout='2'] {
+  background:
+    radial-gradient(circle at 0.8px 0.8px, var(--upper-emitter, #ff523d10) 0.5px, transparent 1px) 0 0 /
+      4px 4px,
+    radial-gradient(circle at 3px 0.8px, #34ff830e 0.5px, transparent 1px) 0 0 / 4px 4px,
+    radial-gradient(circle at 2px 2.7px, var(--lower-emitter, #3766ff10) 0.65px, transparent 1px) 0 0 /
+      4px 4px,
+    repeating-linear-gradient(0deg, transparent 0px 3px, #020a1338 3px 4px);
+}
+#glass[data-layout='2'] {
+  --upper-emitter: #3766ff10;
+  --lower-emitter: #ff523d10;
+}
+#glass[data-layout='3'] {
+  transform: scaleX(-1);
+}
+header,
+footer {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  left: var(--pad);
+  right: var(--pad);
+  pointer-events: none;
+}
+header {
+  justify-content: flex-end;
+  top: calc(env(safe-area-inset-top) + var(--pad) * 0.76);
+}
+footer {
+  bottom: calc(env(safe-area-inset-bottom) + var(--pad) * 0.6);
+}
+a,
+button {
+  pointer-events: auto;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 10px 0;
+  cursor: pointer;
+  transition: color 0.18s;
+}
+a:hover,
+button:hover,
+button[aria-pressed='true'] {
+  color: var(--green);
+}
+button:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 4px;
+}
+[hidden] {
+  display: none !important;
+}
+a svg,
+button svg {
+  width: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+}
+header a {
+  font-size: 14px;
+}
+footer {
+  color: #cce9e2;
+  font-size: 13px;
+}
+#audio svg {
+  width: 19px;
+}
+@media (max-width: 600px) {
+  :root {
+    --pad: 20px;
+  }
+  header {
+    top: calc(env(safe-area-inset-top) + 24px);
+  }
+  footer {
+    bottom: calc(env(safe-area-inset-bottom) + 15px);
+    font-size: 12px;
+  }
+  header a {
+    font-size: 13px;
+    gap: 6px;
+  }
+}
+@media (max-height: 500px) {
+  :root {
+    --pad: 16px;
+  }
+  header {
+    top: 10px;
+  }
+  footer {
+    bottom: 5px;
+  }
+}
+
+nav {
+  display: flex;
+  gap: clamp(18px, 2.2vw, 36px);
+}
+@media (max-width: 400px) {
+  nav {
+    gap: 13px;
+  }
+  header a {
+    gap: 3px;
+    font-size: 12px;
+  }
+  header a svg {
+    width: 13px;
+  }
+}
+@media (max-width: 355px) {
+  :root {
+    --pad: 13px;
+  }
+}
+main:has(.inspect) #board {
+  transition: transform 0.45s cubic-bezier(0.2, 0.7, 0.25, 1);
+}
+#hardware {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+#targets button {
+  position: absolute;
+  touch-action: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+#audio {
+  margin-left: auto;
+}
+#repair {
+  min-width: 48px;
+  min-height: 48px;
+  color: var(--green);
+  margin-left: -10px;
+}
+#repair svg {
+  width: 28px;
+  filter: drop-shadow(0 0 6px #54ffb948);
+}
+header,
+footer {
+  z-index: 1;
+}
+#targets button:focus-visible {
+  outline-offset: 12px;
+}
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
+}
+#screen {
+  -webkit-touch-callout: none;
+}
+
+#shuffle {
+  min-width: 46px;
+  min-height: 46px;
+  margin-left: -10px;
+}
+#shuffle svg {
+  width: 22px;
+}
+#shuffle:active svg {
+  transform: scale(0.84);
+}
+
+#targets {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}

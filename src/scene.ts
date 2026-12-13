@@ -1,0 +1,301 @@
+import { sequencerMarkup } from './sequencer.ts'
+import { clockScale, volts, type Timing } from './timing.ts'
+import { waves, tuning, decay, tempo, attack, swing, balance, delayBeats } from './audio.ts'
+import { hex, M, worlds } from './machine.ts'
+import { horizontalScale, verticalScale } from './landscape.ts'
+
+export const flagLabels = ['Water', 'Forest', 'Snow', 'Relief', 'Moon', 'Aurora', 'ID 1', 'ID 0']
+const weights = Array.from({ length: 8 }, (_, i) => String(128 >> i))
+const skyLabels = ['Star 8', 'Star 4', 'Star 2', 'Star 1', 'Glow 8', 'Glow 4', 'Glow 2', 'Glow 1']
+const registers = [
+  { address: M.world, label: 'Scene flags', bits: flagLabels, decode: (v: number) => worlds[v & 3] },
+  { address: M.seed, label: 'Seed', bits: weights, decode: (v: number) => String(v) },
+  {
+    address: M.height,
+    label: 'Height',
+    bits: weights,
+    decode: (v: number) => verticalScale(v).toFixed(2) + '×',
+  },
+  {
+    address: M.width,
+    label: 'Width',
+    bits: weights,
+    decode: (v: number) => horizontalScale(v).toFixed(2) + '×',
+  },
+  {
+    address: M.sky,
+    label: 'Sky',
+    bits: skyLabels,
+    decode: (v: number) => `Stars ${v >> 4} · Glow ${v & 15}`,
+  },
+  { address: M.auto, label: 'Rotation', bits: weights, decode: (v: number) => (v ? v + ' s' : 'Hold') },
+]
+const percent = (v: number) => Math.round((100 * v) / 128) + '%'
+const rhythm = ['1', '+', '2', '+', '3', '+', '4', '+']
+const pattern = (v: number) => v.toString(2).padStart(8, '0').replaceAll('0', '·').replaceAll('1', '♪')
+type Register = { address: number; label: string; bits: string[]; decode: (value: number) => string }
+const groups: { name: string; summary: (r: Uint8Array) => string; rows: Register[] }[] = [
+  {
+    name: 'Rhythm',
+    summary: (r: Uint8Array) =>
+      tempo(r[M.tempo]) + ' BPM' + (r[M.mixGate] !== 255 ? ' · Mix gated' : ''),
+    rows: [
+      { address: M.tempo, label: 'Tempo', bits: weights, decode: (v: number) => tempo(v) + ' BPM' },
+      { address: M.pattern, label: 'Auto notes', bits: rhythm, decode: pattern },
+      { address: M.mixGate, label: 'Mix gate', bits: rhythm, decode: pattern },
+      {
+        address: M.swing,
+        label: 'Swing',
+        bits: weights,
+        decode: (v: number) => (50 + 50 * swing(v)).toFixed(1) + '%',
+      },
+    ],
+  },
+  {
+    name: 'Voice',
+    summary: (r: Uint8Array) => waves[r[M.wave] & 3],
+    rows: [
+      {
+        address: M.pitch,
+        label: 'Pitch',
+        bits: weights,
+        decode: (v: number) => tuning(v).toFixed(2) + '×',
+      },
+      {
+        address: M.wave,
+        label: 'Oscillator',
+        bits: ['Osc 2', 'Osc 1', 'Det 8', 'Det 4', 'Det 2', 'Det 1', 'ID 1', 'ID 0'],
+        decode: (v: number) => 1 + (v >> 6) + ' × ' + waves[v & 3],
+      },
+      {
+        address: M.attack,
+        label: 'Attack',
+        bits: weights,
+        decode: (v: number) => Math.round(1000 * attack(v)) + ' ms',
+      },
+      {
+        address: M.tail,
+        label: 'Decay',
+        bits: weights,
+        decode: (v: number) => decay(v).toFixed(2) + '×',
+      },
+    ],
+  },
+  {
+    name: 'Mixer',
+    summary: (r: Uint8Array) => [M.lead, M.bass, M.pad].map((a) => percent(r[a])).join(' · '),
+    rows: [
+      { address: M.lead, label: 'Lead', bits: weights, decode: percent },
+      { address: M.bass, label: 'Bass', bits: weights, decode: percent },
+      { address: M.pad, label: 'Pads', bits: weights, decode: percent },
+      {
+        address: M.tone,
+        label: 'Low pass',
+        bits: weights,
+        decode: (v: number) => (2 ** ((v - 128) / 32)).toFixed(2) + '×',
+      },
+    ],
+  },
+  {
+    name: 'Echo',
+    summary: (r: Uint8Array) => (delayBeats(r[M.delay]) / 2).toFixed(2) + ' beats',
+    rows: [
+      { address: M.echo, label: 'Echo send', bits: weights, decode: percent },
+      {
+        address: M.repeat,
+        label: 'Feedback',
+        bits: weights,
+        decode: (v: number) => Math.round(v / 3) + '%',
+      },
+      {
+        address: M.delay,
+        label: 'Echo time',
+        bits: weights,
+        decode: (v: number) => (delayBeats(v) / 2).toFixed(2) + ' beats',
+      },
+    ],
+  },
+]
+const soundRegisters = groups.flatMap((g) => g.rows)
+const speakerRegisters = [
+  {
+    address: M.level,
+    label: 'Level',
+    bits: weights,
+    decode: (v: number) => Math.round((100 * v) / 255) + '%',
+  },
+  {
+    address: M.pan,
+    label: 'Balance',
+    bits: weights,
+    decode: (v: number) =>
+      v === 128 ? 'Center' : Math.round(100 * Math.abs(balance(v))) + '% ' + (v < 128 ? 'L' : 'R'),
+  },
+]
+const depth = (v: number) => Math.round((100 * v) / 255) + '%'
+const banks = {
+  scene: registers,
+  synth: soundRegisters,
+  speaker: speakerRegisters,
+  clock: [
+    {
+      address: M.rate,
+      label: 'Clock rate',
+      bits: weights,
+      decode: (v: number) => clockScale(v).toFixed(2) + '×',
+    },
+    { address: M.drift, label: 'Drift', bits: weights, decode: depth },
+  ],
+  power: [
+    {
+      address: M.rail,
+      label: 'Voltage',
+      bits: weights,
+      decode: (v: number) => volts(v).toFixed(2) + ' V',
+    },
+    { address: M.ripple, label: 'Ripple', bits: weights, decode: depth },
+  ],
+}
+export type Bank = keyof typeof banks
+export const addresses = (bank: Bank): number[] => banks[bank].map((r) => r.address)
+export const sceneAddresses = addresses('scene')
+export const registerLabels = Object.fromEntries(
+  Object.values(banks)
+    .flat()
+    .map((r) => [r.address, r.label]),
+)
+
+export function sceneMarkup(bank: Bank) {
+  const audio = bank === 'synth'
+  const legend = (audio ? waves : worlds)
+    .map((name, i) => `<span data-id="${i}"><b>${i.toString(2).padStart(2, '0')}</b> ${name}</span>`)
+    .join('')
+  const row = ({ address, label, bits }: Register) => {
+    const cells = bits
+      .map(
+        (part, i) =>
+          `<button data-bit="${i}" aria-label="${label}, bit ${7 - i}, ${part}"><b></b><small>${part}</small></button>`,
+      )
+      .join('')
+    return `<div class="register ${address === M.wave || address === M.world ? 'selector' : ''}" data-register="${address}">
+      <div class="reg-name"><span>$${hex(address, 4)}</span> ${label}</div>
+      <div class="bits">${cells}</div>
+      <button class="reg-byte" aria-label="Enter ${label} in hex" aria-expanded="false"></button>
+      <output></output>
+    </div>`
+  }
+  const legendRow = `<div class="scene-legend"><span>${audio ? 'Wave ID' : 'Scene ID'}</span>${legend}</div>`
+  const rows = audio
+    ? groups
+        .map((group) => {
+          const intro =
+            group.name === 'Voice'
+              ? legendRow
+              : group.name === 'Rhythm'
+                ? '<p>A 0 in Auto notes skips a generated note. A 0 in Mix gate mutes everything for that step, including echoes.</p>'
+                : ''
+          return `<details><summary>${group.name}<span></span></summary>${intro}${group.rows.map(row).join('')}</details>`
+        })
+        .join('')
+    : banks[bank].map(row).join('')
+  const header =
+    bank === 'speaker'
+      ? '<div class="path-label">SND → Amplifier → Speaker</div><canvas id="scope" aria-label="Speaker output" width="800" height="76"></canvas>'
+      : bank === 'clock' || bank === 'power'
+        ? '<div class="path-label">' +
+          (bank === 'clock' ? 'XTAL → CPU · SND · Display' : 'VREG → 3.3 V rail') +
+          '</div><canvas id="scope" width="800" height="76"></canvas><div class="readout"><span id="reading"></span><button id="nominal">Restore defaults</button></div>'
+        : audio
+          ? sequencerMarkup
+          : legendRow
+  return `<div class="scene ${bank}">${header}${rows}</div>`
+}
+function set(el: Element, v: string) {
+  if (el.textContent !== v) el.textContent = v
+}
+export function renderScene(
+  root: HTMLElement,
+  ram: Uint8Array,
+  selected: number,
+  editing: boolean,
+  buffer: string,
+  bank: Bank,
+) {
+  if (bank === 'synth')
+    root.querySelectorAll('summary span').forEach((el, i) => set(el, groups[i].summary(ram)))
+  root.querySelectorAll<HTMLElement>('[data-id]').forEach((el) => {
+    el.classList.toggle(
+      'current',
+      Number(el.dataset.id) === (ram[bank === 'synth' ? M.wave : M.world] & 3),
+    )
+  })
+  const keys = root.querySelector<HTMLElement>('.keys')!
+  const opening = editing && keys.hidden
+  if (keys.hidden === editing) keys.hidden = !editing
+  root.querySelectorAll<HTMLElement>('[data-register]').forEach((row, index) => {
+    const { address, decode } = banks[bank][index]
+    const value = ram[address],
+      active = address === selected
+    const group = row.closest('details')
+    if (group && !group.open && !(active && editing)) return
+    row.classList.toggle('current', active)
+    const byte = row.querySelector('button.reg-byte')!
+    const expanded = active && editing
+    if (byte.getAttribute('aria-expanded') !== String(expanded))
+      byte.setAttribute('aria-expanded', String(expanded))
+    set(byte, '0x' + (active && editing ? buffer.padEnd(2, '_') : hex(value)))
+    set(row.querySelector('output')!, decode(value))
+    row.querySelectorAll('button[data-bit]').forEach((btn, i) => {
+      const on = !!(value & (128 >> i))
+      if (address === M.pattern || address === M.mixGate)
+        btn.classList.toggle('playing', !!ram[M.sound] && i === ram[M.beat])
+      if (btn.getAttribute('aria-pressed') !== String(on)) {
+        btn.setAttribute('aria-pressed', String(on))
+        set(btn.querySelector('b')!, on ? '1' : '0')
+      }
+    })
+    if (expanded && (opening || row.nextElementSibling !== keys)) {
+      if (group) group.open = true
+      row.after(keys)
+      keys.scrollIntoView({ block: 'nearest' })
+    }
+  })
+}
+
+export function drawScope(ctx: CanvasRenderingContext2D, samples: Uint8Array, still: boolean) {
+  const { width: w, height: h } = ctx.canvas
+  ctx.clearRect(0, 0, w, h)
+  ctx.strokeStyle = '#ffca79'
+  ctx.lineWidth = 2
+  ctx.beginPath()
+  for (let i = 0; i < samples.length; i++) {
+    const amplitude = still ? 0 : Math.tanh((samples[i] - 128) / 24)
+    ctx.lineTo((i * w) / (samples.length - 1), h * (0.5 + amplitude * 0.47))
+  }
+  ctx.stroke()
+}
+
+export function drawTiming(root: HTMLElement, timing: Timing, power: boolean, still: boolean) {
+  const ctx = root.querySelector<HTMLCanvasElement>('#scope')!.getContext('2d')!
+  const { width: w, height: h } = ctx.canvas
+  const value = power ? volts(timing.voltage * 255).toFixed(2) + ' V' : timing.speed.toFixed(2) + '×'
+  set(
+    root.querySelector('#reading')!,
+    value + '  ·  ' + (timing.brownout ? 'Brownout' : (timing.rate * 60).toFixed(1) + ' Hz scan'),
+  )
+  ctx.clearRect(0, 0, w, h)
+  ctx.lineWidth = 3
+  ctx.strokeStyle = power ? '#ffa276' : '#95eeff'
+  ctx.beginPath()
+  const phase = still ? 0 : timing.time * 6
+  const points = power ? timing.railTrace.length : w
+  for (let i = 0; i < points; i++) {
+    const y = power
+      ? (still ? timing.voltage : timing.railTrace[i]) * 0.84 + 0.07
+      : Math.sin(i * 0.032 * timing.speed - phase) > 0
+        ? 0.78
+        : 0.22
+    ctx.lineTo((i * w) / (points - 1), h * (1 - y))
+  }
+  ctx.stroke()
+}
