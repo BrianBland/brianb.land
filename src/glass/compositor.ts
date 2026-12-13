@@ -1,0 +1,225 @@
+import { fragment, vertex } from './shader.ts'
+
+export type Stuck = { axis: 0 | 1; index: number; width: number; lit: boolean; color: [number, number, number] }
+export type Frame = {
+  frame: HTMLCanvasElement
+  /** Device pixels per LCD cell. */
+  pitch: number
+  layout: number
+  tick: number
+  mask: number
+  membrane: { w: number; h: number; texels: Float32Array; active: boolean }
+  /** Per-cell crack damage, or null while the glass is whole. */
+  severed: Uint8Array | null
+  /** Changes whenever `severed` does. */
+  revision: number
+  mode: number
+  front: number
+  release: number
+  wave: number
+  origin: [number, number]
+  stuck: Stuck[]
+}
+
+// Thin-film colours at the edge of a liquid crystal leak.
+const fringe = [
+  [3, 2, 10],
+  [13, 7, 32],
+  [46, 23, 76],
+  [113, 44, 111],
+  [213, 92, 111],
+  [250, 179, 100],
+  [139, 244, 200],
+  [49, 172, 201],
+  [35, 44, 99],
+  [13, 9, 36],
+  [12, 19, 46],
+  [48, 122, 122],
+].flatMap((c) => c.map((v) => v / 255))
+
+/** Device pixels of offset per encoded shard unit. See Cracks.render. */
+export const SHARD_SCALE = 255 / 20
+
+type Textures = Record<'frame' | 'membrane' | 'faults' | 'cracks' | 'bleed', WebGLTexture>
+
+export class Compositor {
+  canvas: HTMLCanvasElement
+  gl: WebGL2RenderingContext | null
+  private ctx2d: CanvasRenderingContext2D | null = null
+  private textures?: Textures
+  private uniforms: Record<string, WebGLUniformLocation | null> = {}
+  private membraneSize = [0, 0]
+  private uploaded = -1
+  private cracksOn = false
+  private bleedOn = false
+  private membraneLive = false
+
+  constructor(canvas: HTMLCanvasElement) {
+    this.canvas = canvas
+    const gl = canvas.getContext('webgl2', {
+      alpha: true,
+      premultipliedAlpha: true,
+      antialias: false,
+      depth: false,
+      stencil: false,
+      powerPreference: 'low-power',
+    })
+    this.gl = gl && this.setup(gl) ? gl : null
+    if (!this.gl) this.ctx2d = canvas.getContext('2d')
+    canvas.addEventListener('webglcontextlost', (e) => e.preventDefault())
+    canvas.addEventListener('webglcontextrestored', () => {
+      if (this.gl) this.setup(this.gl)
+    })
+  }
+
+  private setup(gl: WebGL2RenderingContext) {
+    const compile = (type: number, source: string) => {
+      const shader = gl.createShader(type)!
+      gl.shaderSource(shader, source)
+      gl.compileShader(shader)
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS))
+        console.error(gl.getShaderInfoLog(shader))
+      return shader
+    }
+    const program = gl.createProgram()!
+    gl.attachShader(program, compile(gl.VERTEX_SHADER, vertex))
+    gl.attachShader(program, compile(gl.FRAGMENT_SHADER, fragment))
+    gl.linkProgram(program)
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      console.error(gl.getProgramInfoLog(program))
+      return false
+    }
+    gl.useProgram(program)
+    const texture = (unit: number, filter: number) => {
+      const t = gl.createTexture()!
+      gl.activeTexture(gl.TEXTURE0 + unit)
+      gl.bindTexture(gl.TEXTURE_2D, t)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+      return t
+    }
+    this.textures = {
+      frame: texture(0, gl.NEAREST),
+      membrane: texture(1, gl.LINEAR),
+      faults: texture(2, gl.NEAREST),
+      cracks: texture(3, gl.LINEAR),
+      bleed: texture(4, gl.LINEAR),
+    }
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
+    // Every sampler needs storage even before it is first used.
+    for (const [unit, internal, format, type, data] of [
+      [1, gl.RG16F, gl.RG, gl.FLOAT, new Float32Array(2)],
+      [2, gl.R8, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array(1)],
+      [3, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 128, 128, 255])],
+      [4, gl.R16F, gl.RED, gl.FLOAT, new Float32Array(1)],
+    ] as const) {
+      gl.activeTexture(gl.TEXTURE0 + unit)
+      gl.texImage2D(gl.TEXTURE_2D, 0, internal, 1, 1, 0, format, type, data)
+    }
+    this.membraneSize = [1, 1]
+    const count = gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS)
+    for (let i = 0; i < count; i++) {
+      const name = gl.getActiveUniform(program, i)!.name.replace(/\[0\]$/, '')
+      this.uniforms[name] = gl.getUniformLocation(program, name)
+    }
+    ;['uFrame', 'uMembrane', 'uFaults', 'uCracks', 'uBleed'].forEach((name, unit) =>
+      gl.uniform1i(this.uniforms[name], unit),
+    )
+    gl.uniform3fv(this.uniforms.uFringe, fringe)
+    gl.uniform1f(this.uniforms.uShardScale, SHARD_SCALE)
+    return true
+  }
+
+  get accelerated() {
+    return !!this.gl
+  }
+
+  resize(width: number, height: number) {
+    if (this.canvas.width !== width) this.canvas.width = width
+    if (this.canvas.height !== height) this.canvas.height = height
+  }
+
+  /** Crack map at device resolution, or null to clear it. */
+  cracks(image: HTMLCanvasElement | null) {
+    this.cracksOn = !!image
+    const gl = this.gl
+    if (!gl || !image) return
+    gl.activeTexture(gl.TEXTURE3)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, image)
+  }
+
+  /** Ink arrival times for a collapse, or null to clear them. */
+  bleed(field: Float32Array | null, w = 0, h = 0) {
+    this.bleedOn = !!field
+    const gl = this.gl
+    if (!gl || !field) return
+    gl.activeTexture(gl.TEXTURE4)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, w, h, 0, gl.RED, gl.FLOAT, field)
+  }
+
+  render(f: Frame) {
+    const gl = this.gl
+    if (!gl || !this.textures) return this.fallback(f)
+    const u = this.uniforms
+    const { width, height } = this.canvas
+    gl.viewport(0, 0, width, height)
+    gl.activeTexture(gl.TEXTURE0)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, f.frame)
+    const m = f.membrane
+    gl.activeTexture(gl.TEXTURE1)
+    if (m.w !== this.membraneSize[0] || m.h !== this.membraneSize[1]) {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG16F, m.w, m.h, 0, gl.RG, gl.FLOAT, m.texels)
+      this.membraneSize = [m.w, m.h]
+    } else if (m.active || this.membraneLive)
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, m.w, m.h, gl.RG, gl.FLOAT, m.texels)
+    this.membraneLive = m.active
+    if (f.severed && f.revision !== this.uploaded) {
+      gl.activeTexture(gl.TEXTURE2)
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, f.frame.width, f.frame.height, 0, gl.RED, gl.UNSIGNED_BYTE, f.severed)
+      this.uploaded = f.revision
+    }
+    gl.uniform2f(u.uRes, width, height)
+    gl.uniform2f(u.uFrameSize, f.frame.width, f.frame.height)
+    gl.uniform1f(u.uPitch, f.pitch)
+    gl.uniform1i(u.uLayout, f.layout)
+    gl.uniform1f(u.uTick, f.tick)
+    gl.uniform1f(u.uMask, f.mask)
+    // Compensate for the dark matrix between emitters, short of clipping.
+    gl.uniform1f(u.uGain, f.layout & 1 ? 2.9 : 3.3)
+    gl.uniform1f(u.uScar, f.severed ? 1 : 0)
+    gl.uniform1f(u.uCrackOn, this.cracksOn ? 1 : 0)
+    gl.uniform1i(u.uMode, this.bleedOn || f.mode !== 1 ? f.mode : 0)
+    gl.uniform1f(u.uFront, f.front)
+    gl.uniform1f(u.uRelease, f.release)
+    gl.uniform1f(u.uWave, f.wave)
+    gl.uniform2f(u.uOrigin, f.origin[0], f.origin[1])
+    gl.uniform1f(
+      u.uReach,
+      Math.hypot(Math.max(f.origin[0], 1 - f.origin[0]) * width, Math.max(f.origin[1], 1 - f.origin[1]) * height),
+    )
+    const stuck = new Float32Array(16),
+      colors = new Float32Array(12)
+    f.stuck.slice(0, 4).forEach((s, i) => {
+      stuck.set([s.axis, s.index, s.width, s.lit ? 1 : 0], i * 4)
+      colors.set(s.color, i * 3)
+    })
+    gl.uniform1i(u.uStuckCount, Math.min(4, f.stuck.length))
+    gl.uniform4fv(u.uStuck, stuck)
+    gl.uniform3fv(u.uStuckColor, colors)
+    gl.drawArrays(gl.TRIANGLES, 0, 3)
+  }
+
+  // Without WebGL2 the panel still shows the picture and still opens.
+  private fallback(f: Frame) {
+    const ctx = this.ctx2d
+    if (!ctx) return
+    const { width, height } = this.canvas
+    ctx.clearRect(0, 0, width, height)
+    ctx.globalAlpha = f.mode === 1 ? 1 - f.release : f.mode === 3 ? 1 - f.wave : 1
+    ctx.imageSmoothingEnabled = false
+    ctx.drawImage(f.frame, 0, 0, f.frame.width * f.pitch, f.frame.height * f.pitch)
+    ctx.globalAlpha = 1
+  }
+}

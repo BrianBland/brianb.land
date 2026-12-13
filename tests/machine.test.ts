@@ -1,88 +1,85 @@
 import { gradedPalette } from '../src/palette.ts'
-import { landscape } from '../src/landscape.ts'
+import { landscape, architecture } from '../src/landscape.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { M, Machine, title, recipes } from '../src/machine.ts'
+import { M, Machine, title, recipes, COLS, cString, worlds } from '../src/machine.ts'
 
-test('boot firmware types from memory and blinks after the terminator', () => {
+const line = (m: Machine) => cString(m.ram, M.terminal)
+const run = (m: Machine, frames: number) => {
+  for (let i = 0; i < frames; i++) m.frame()
+}
+
+test('boot firmware types the address and blinks after it', () => {
   const m = new Machine(),
     r = m.ram
-  for (let t = 0; t < 180; t++) {
+  for (let t = 0; t < 120; t++) {
     m.frame()
-    assert.equal(r[M.length], Math.max(0, Math.min(11, Math.floor((t - 9) / 6) + 1)))
-    assert.equal(r[M.cursor], (t + 1) & 32)
+    assert.equal(m.fault, '')
+    assert.equal(r[M.cursor], r[M.ticks] & 32)
   }
-  assert.equal(new TextDecoder().decode(r.slice(M.terminal, M.terminal + 11)), title)
+  assert.equal(line(m), title + '/')
+  assert.equal(r[M.length], 12)
 })
 test('scanout repairs damage and releases stress', () => {
   const m = new Machine()
+  const cell = M.faults + 10 * COLS + 16
   m.scar(0.5, 0.5, 244)
   m.ram[M.stress] = 40
-  assert.equal(m.ram[M.faults + 20 * 64 + 32], 244)
-  for (let i = 0; i < 12; i++) m.frame()
-  assert.equal(m.ram[M.faults + 20 * 64 + 32], 0)
+  assert.equal(m.ram[cell], 244)
+  for (let i = 0; i < 20; i++) m.frame()
+  assert.equal(m.ram[cell], 0)
   for (let i = 0; i < 640; i++) m.frame()
   assert.equal(m.ram[M.stress], 0)
-  assert.equal(m.ram[M.faults + 20 * 64 + 32], 0)
 })
-test('an edited program can change output or loop safely', () => {
+test('an edited host name reaches the address line, and a stuck program is cut off', () => {
   const m = new Machine()
   m.write(M.string, 65)
-  for (let i = 0; i < 10; i++) m.frame()
+  run(m, 20)
   assert.equal(m.ram[M.terminal], 65)
   m.bus.setUint32(M.code, 0x6f, true) // jal zero, 0
   m.pc = M.code
   const before = m.cycles
   m.frame()
-  assert.equal(m.cycles - before, 256)
+  assert.equal(m.cycles - before, m.budget)
 })
 
 test('name and URL alternate and a text hold preserves live edits', () => {
   const m = new Machine()
-  const advance = (frames: number) => {
-    for (let i = 0; i < frames; i++) m.frame()
-  }
-  const line = () => String.fromCharCode(...m.ram.slice(M.terminal, M.terminal + 11))
-  advance(620)
-  assert.equal(line(), 'Brian Bland')
-  advance(560)
-  assert.equal(line(), title)
+  run(m, 620)
+  assert.equal(line(m), 'Brian Bland/')
+  run(m, 560)
+  assert.equal(line(m), title + '/')
   m.write(M.hold, 1)
   m.write(M.terminal, 65)
-  advance(1200)
-  assert.equal(line(), 'Arianb.land')
+  run(m, 1200)
+  assert.equal(line(m), 'Arianb.land/')
 })
 
-test('the cursor travels one cell at a time and the tail shifts during backspace', () => {
+test('the line is retyped like a person would: walk, backspace, type', () => {
   const m = new Machine(),
     r = m.ram
   const lines: string[] = []
-  let prior = 0
-  for (let i = 0; i < 1220; i++) {
+  let caret = 0
+  for (let i = 0; i < 1300; i++) {
     m.frame()
     assert.equal(m.fault, '')
-    const caret = r[M.caret],
-      n = r[M.length]
-    assert.ok(Math.abs(caret - prior) <= 1)
-    assert.ok(caret <= n)
-    prior = caret
-    const line = String.fromCharCode(...r.slice(M.terminal, M.terminal + n))
-    if (lines.at(-1) !== line) lines.push(line)
+    assert.ok(r[M.caret] <= r[M.length])
+    // The cursor never jumps.
+    assert.ok(Math.abs(r[M.caret] - caret) <= 1, 'caret ' + caret + ' → ' + r[M.caret])
+    caret = r[M.caret]
+    if (lines.at(-1) !== line(m)) lines.push(line(m))
   }
-  assert.deepEqual(lines.slice(-11), [
-    title,
-    'rianb.land',
-    'Brianb.land',
-    'Brianland',
-    'Brian land',
-    'Brian Bland',
-    'rian Bland',
-    'brian Bland',
-    'brianland',
-    'brianbland',
-    title,
+  const morph = lines.slice(lines.indexOf(title + '/'))
+  assert.deepEqual(morph.slice(0, 7), [
+    'brianb.land/',
+    'rianb.land/',
+    'Brianb.land/',
+    'Brianbland/',
+    'Brianland/',
+    'Brian land/',
+    'Brian Bland/',
   ])
-  assert.equal(prior, 11)
+  assert.equal(morph.at(-1), title + '/')
 })
 test('RV32E executes signed arithmetic and traps reserved registers and invalid instructions', () => {
   const m = new Machine()
@@ -150,4 +147,26 @@ test('hue bytes are scene-local and the shared palette survives rerolls', () => 
   assert.equal(r[M.hue + 1], 42)
   m.resetColors()
   assert.deepEqual(gradedPalette(r, 1), original[1])
+})
+
+test('architecture registers raise buildings only where the scene asks for them', () => {
+  const w = 240,
+    h = 160
+  const sites = (world: number, arch?: number[]) => {
+    const extras = { sites: [] as number[] }
+    landscape(new Uint8Array(w * h), w, h, recipes[world], 42, 64, 64, 0x88, extras, arch ?? architecture[world])
+    return extras
+  }
+  // The wilderness stays empty until someone writes a building height.
+  assert.equal(sites(0).sites.length, 0)
+  assert.ok(sites(0, [0x00, 80, 64, 0xcf]).sites.length > 0)
+  for (const world of [1, 2, 3]) assert.ok(sites(world).sites.length > 0, worlds[world])
+  // Cover marks terrain, and the sky above it stays open.
+  const { cover } = sites(2)
+  assert.equal(cover![0], 0)
+  assert.equal(cover![(h - 1) * w + w / 2], 1)
+  // A scene change loads that scene's architecture.
+  const m = new Machine()
+  m.setScene(3, 1)
+  assert.deepEqual(Array.from(m.ram.subarray(M.roof, M.roof + 4)), architecture[3])
 })

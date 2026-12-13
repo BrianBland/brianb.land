@@ -50,7 +50,7 @@ type Pulse = { bit: number; start: number; reverse: boolean }
 const hot = '#ffbd69'
 export class Signals {
   pulses: Pulse[] = []
-  lights = new Float32Array(11)
+  lights = new Float32Array(12)
   clock = 0
   caption = ''
   captionUntil = 0
@@ -132,7 +132,10 @@ export class Signals {
     }
   }
   draw(ctx: CanvasRenderingContext2D, still: boolean) {
-    const { width: w, height: h } = ctx.canvas
+    // The board draws in CSS pixels on a canvas at device resolution.
+    const dpr = ctx.getTransform().a || 1
+    const w = ctx.canvas.width / dpr,
+      h = ctx.canvas.height / dpr
     if (this.heat || this.progress) {
       const t = this.progress
       const radius = Math.min(w * 0.29, h * 0.22, 140)
@@ -148,10 +151,10 @@ export class Signals {
         const crop = size / (still ? 1 : 1 + 2.65 * t * t)
         ctx.drawImage(
           ctx.canvas,
-          this.x - crop,
-          this.y - crop,
-          crop * 2,
-          crop * 2,
+          (this.x - crop) * dpr,
+          (this.y - crop) * dpr,
+          crop * 2 * dpr,
+          crop * 2 * dpr,
           -size,
           -size,
           size * 2,

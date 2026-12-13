@@ -1,9 +1,14 @@
 import { Core, ENTRY, PC } from './core.ts'
-import { boot } from './boot.ts'
+import { boot, flash } from './boot.ts'
+import { encodeStore, STORE } from './content/store.ts'
+import { architecture, recipes } from './landscape.ts'
 export { hex } from './core.ts'
 export const M = {
   PC,
-  terminal: 0x40,
+  roof: 0x40,
+  towers: 0x41,
+  blocks: 0x42,
+  spread: 0x43,
   world: 0x50,
   seed: 0x51,
   speed: 0x52,
@@ -62,19 +67,86 @@ export const M = {
   tail: 0x2da,
   level: 0x2db,
   pan: 0x2dc,
+  /** SND noise channel: rain and wind beds, and one-shot effects. */
+  hiss: 0x2dd,
+  gust: 0x2de,
+  sfx: 0x2df,
   rate: 0x2e0,
   drift: 0x2e1,
   rail: 0x2e2,
   ripple: 0x2e3,
   clockFault: 0x2e4,
   powerFault: 0x2e5,
+  hour: 0x2e8,
+  minute: 0x2e9,
+  second: 0x2ea,
+  timelapse: 0x2eb,
+  rain: 0x2ec,
+  fog: 0x2ed,
+  wind: 0x2ee,
+  weather: 0x2ef,
+  entropy: 0x2f0,
+  rainTarget: 0x2f4,
+  fogTarget: 0x2f5,
+  windTarget: 0x2f6,
+  /** Set by the firmware when lightning strikes: its distance. */
+  strike: 0x2f7,
+  /** RTC calendar: day of month, month, year since 2000, weekday (0 Sunday). */
+  day: 0x2f8,
+  month: 0x2f9,
+  year: 0x2fa,
+  weekday: 0x2fb,
+  /** Firmware variables in RAM, as the linker placed them. */
+  variables: 0x120,
   font: 0x300,
-  faults: 0x600,
+  faults: 0x700,
+  terminal: 0x980,
+  target: 0x9b0,
+  keys: 0x9e0,
+  cols: 0x9f0,
+  rows: 0x9f1,
+  pageView: 0x9f2,
+  scroll: 0x9f3,
+  page: 0x9f4,
+  links: 0x9f5,
+  selected: 0x9f6,
+  pointerCol: 0x9f7,
+  pointerRow: 0x9f8,
+  events: 0x9f9,
+  keyWrite: 0x9fa,
+  keyRead: 0x9fb,
+  out: 0x9fc,
+  outArg: 0x9fd,
+  edit: 0x9fe,
+  total: 0x9ff,
+  linkTable: 0xa00,
+  request: 0xa40,
+  screen: 0xa80,
   video: 0x1000,
   mirror: 0xdc00,
 } as const
-export const COLS = 64,
-  ROWS = 40
+/** Contact map resolution. */
+export const COLS = 32,
+  ROWS = 20
+/** Address line capacity, request capacity and text screen size in bytes. */
+export const LINE_MAX = 47,
+  REQUEST_MAX = 63,
+  SCREEN_SIZE = M.video - M.screen
+export const Event = { click: 1, navigate: 2, resize: 4 } as const
+export const Out = { commit: 1, external: 2, hardware: 4 } as const
+export const Key = {
+  backspace: 8,
+  tab: 9,
+  backTab: 11,
+  enter: 13,
+  up: 17,
+  down: 18,
+  pageUp: 19,
+  pageDown: 20,
+  left: 21,
+  right: 22,
+  escape: 27,
+} as const
 export const title = 'brianb.land'
 export const colors = [
   '04090e',
@@ -112,10 +184,11 @@ export const colors = [
 ]
 export const rotations = [0, 149, 82, 136]
 export const worlds = ['Alpine', 'Dunes', 'Harbor', 'Caldera']
-export const recipes = [0xcc, 0x09, 0x8a, 0x9b]
+export { recipes }
 export const regions = [
   [0, 'Registers'],
-  [M.terminal, 'Terminal'],
+  [M.roof, 'Architecture'],
+  [0x44, 'Spare'],
   [M.world, 'Landscape'],
   [M.layout, 'Panel'],
   [M.PC, 'Program counter'],
@@ -123,13 +196,26 @@ export const regions = [
   [M.name, 'Name'],
   [M.palette, 'Colors'],
   [M.ticks, 'Devices'],
-  [M.code, 'Firmware'],
+  [M.code, 'Reset'],
+  [0x120, 'Variables'],
+  [0x180, 'Stack'],
   [M.lead, 'SND'],
   [M.level, 'Amp'],
+  [M.hiss, 'SND noise'],
   [M.rate, 'Clock'],
   [M.rail, 'Power'],
+  [M.hour, 'RTC'],
+  [M.rain, 'Weather'],
+  [M.day, 'RTC'],
   [M.font, 'Font'],
   [M.faults, 'Glass'],
+  [M.terminal, 'Address'],
+  [M.target, 'Target'],
+  [M.keys, 'Keys'],
+  [M.cols, 'Console'],
+  [M.linkTable, 'Links'],
+  [M.request, 'Request'],
+  [M.screen, 'Text'],
   [M.video, 'Scenery'],
   [M.mirror, 'Mirror'],
 ] as const
@@ -137,15 +223,19 @@ export const regions = [
 export class Machine extends Core {
   frames = 0
   videoRevision = 0
+  /** Bumped by any write to the console's address line, text or links. */
+  consoleRevision = 0
   onMirrorWrite?: (index: number, value: number) => void
   constructor() {
     super()
     const r = this.ram
     r.set(boot, M.code)
+    this.rom.set(flash)
+    this.rom.set(encodeStore(), STORE)
     r.set(new TextEncoder().encode(title), M.string)
     r.set(new TextEncoder().encode('Brian Bland'), M.name)
     r[M.tint] = 16
-    r[M.auto] = 15
+    r[M.auto] = 32
     r[M.sound] = 1
     r[M.rate] = 128
     r[M.rail] = 255
@@ -154,6 +244,13 @@ export class Machine extends Core {
     r[M.height] = r[M.width] = 64
     r[M.speed] = 6
     r[M.world] = recipes[0]
+    r.set(architecture[0], M.roof)
+    r[M.timelapse] = 1
+    r[M.weather] = 1
+    r[M.selected] = 0xff
+    r[M.cols] = 40
+    r[M.rows] = 12
+    this.bus.setUint32(M.entropy, 0x9e3779b9, true)
     this.resetColors()
   }
   resetMusic() {
@@ -185,6 +282,7 @@ export class Machine extends Core {
     this.write(M.width, 64)
     this.write(M.sky, 0x88)
     this.write(M.world, recipes[world & 3])
+    architecture[world & 3].forEach((v, i) => this.write(M.roof + i, v))
   }
   resetColors() {
     this.ram.set(rotations, M.hue)
@@ -197,6 +295,7 @@ export class Machine extends Core {
     this.videoRevision++
   }
   write(addr: number, value: number) {
+    if (addr >= M.terminal && addr < M.video && this.ram[addr] !== (value & 255)) this.consoleRevision++
     super.write(addr, value)
     if (addr >= M.mirror && addr < this.ram.length) this.onMirrorWrite?.(addr - M.mirror, value)
     if (
@@ -210,7 +309,7 @@ export class Machine extends Core {
     super.blank()
     this.frames++
     const r = this.ram
-    for (let j = 0; j < 10; j++) {
+    for (let j = 0; j < 5; j++) {
       const index = M.faults + (r[M.row] % ROWS) * COLS
       r[M.row] = (r[M.row] + 1) % ROWS
       for (let p = index; p < index + COLS; p++) if (r[p]) this.write(p, Math.max(0, r[p] - 105))
@@ -223,4 +322,12 @@ export class Machine extends Core {
     const row = Math.min(ROWS - 1, Math.floor(Math.max(0, y) * ROWS))
     this.write(M.faults + row * COLS + col, amount)
   }
+}
+
+const decoder = new TextDecoder()
+/** A NUL-terminated string from RAM. */
+export function cString(r: Uint8Array, at: number, max = 64) {
+  let end = at
+  while (end < at + max && r[end]) end++
+  return decoder.decode(r.subarray(at, end))
 }

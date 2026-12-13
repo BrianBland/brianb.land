@@ -1,0 +1,311 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { M, Machine, Event, Out, Key, cString, title } from '../src/machine.ts'
+import { entries, resolve } from '../src/content/pages.ts'
+
+const run = (m: Machine, frames: number) => {
+  for (let i = 0; i < frames; i++) {
+    m.frame()
+    assert.equal(m.fault, '')
+  }
+}
+function boot(path = '/', cols = 40, rows = 12) {
+  const m = new Machine()
+  m.ram[M.cols] = cols
+  m.ram[M.rows] = rows
+  request(m, path)
+  run(m, 40)
+  return m
+}
+function request(m: Machine, path: string) {
+  m.ram.fill(0, M.request, M.request + 64)
+  m.ram.set(new TextEncoder().encode(path), M.request)
+  m.ram[M.events] |= Event.navigate
+}
+const screen = (m: Machine) => {
+  const r = m.ram,
+    cols = r[M.cols]
+  return Array.from({ length: r[M.rows] }, (_, i) =>
+    String.fromCharCode(...r.subarray(M.screen + i * cols, M.screen + (i + 1) * cols)).trimEnd(),
+  )
+}
+const links = (m: Machine) =>
+  Array.from({ length: m.ram[M.links] }, (_, i) => {
+    const [row, col, length, entry] = m.ram.subarray(M.linkTable + i * 4, M.linkTable + i * 4 + 4)
+    return { row, col, length, entry }
+  })
+const press = (m: Machine, ...keys: (number | string)[]) => {
+  for (const k of keys)
+    for (const code of typeof k === 'string' ? Array.from(k, (c) => c.charCodeAt(0)) : [k]) {
+      m.ram[M.keys + (m.ram[M.keyWrite] & 15)] = code
+      m.ram[M.keyWrite]++
+      run(m, 1)
+    }
+  run(m, 12)
+}
+
+test('a deep link loads the page, types its address and commits', () => {
+  const m = boot('/about')
+  const r = m.ram
+  assert.equal(r[M.page], resolve('/about'))
+  assert.equal(r[M.pageView], 1)
+  assert.ok(r[M.out] & Out.commit)
+  assert.equal(cString(r, M.request), '/about')
+  assert.equal(cString(r, M.target), title + '/about')
+  run(m, 200)
+  assert.equal(cString(r, M.terminal), title + '/about')
+  assert.match(screen(m)[0], /^Brian Bland\. Software engineer/)
+})
+
+test('pages wrap on word boundaries within the screen width', () => {
+  for (const cols of [18, 27, 40]) {
+    const m = boot('/about', cols, 30)
+    const lines = screen(m)
+    assert.ok(lines.every((l) => l.length <= cols))
+    // Words are never split: every line ends where the source had a space.
+    const words = entries[resolve('/about')].body.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').split(/\s+/)
+    for (const w of lines.join(' ').split(/\s+/).filter(Boolean)) assert.ok(words.includes(w), w)
+    assert.ok(m.ram[M.total] > 4)
+  }
+})
+
+test('link labels are recorded in the link table where they are drawn', () => {
+  const m = boot('/projects')
+  const lines = screen(m)
+  const table = links(m)
+  assert.equal(table[0].entry, resolve('/projects/warpseal'))
+  for (const { row, col, length, entry } of table) {
+    const label = lines[row].slice(col, col + length)
+    assert.ok(entries[resolve('/projects')].body.includes(`[${label}](${entries[entry].path})`), label)
+  }
+})
+
+test('clicking a link navigates, and an unknown path shows not found', () => {
+  const m = boot('/projects')
+  const r = m.ram
+  const [first] = links(m)
+  r[M.out] = 0
+  r[M.pointerRow] = first.row
+  r[M.pointerCol] = first.col + 1
+  r[M.events] |= Event.click
+  run(m, 2)
+  assert.equal(r[M.page], resolve('/projects/warpseal'))
+  assert.ok(r[M.out] & Out.commit)
+  request(m, "/nope/")
+  run(m, 12)
+  assert.equal(r[M.page], resolve('/404'))
+  assert.equal(cString(r, M.request), '/nope')
+  assert.equal(cString(r, M.target), title + '/nope')
+})
+
+test('external links and the hardware path raise output requests', () => {
+  const m = boot('/contact')
+  const r = m.ram
+  const github = links(m).find((l) => l.entry === resolve('/github'))!
+  r[M.pointerRow] = github.row
+  r[M.pointerCol] = github.col
+  r[M.events] |= Event.click
+  r[M.out] = 0
+  run(m, 1)
+  assert.equal(r[M.out], Out.external)
+  assert.equal(r[M.outArg], resolve('/github'))
+  assert.equal(r[M.page], resolve('/contact'))
+  r[M.out] = 0
+  request(m, '/hardware')
+  run(m, 1)
+  assert.equal(r[M.out], Out.hardware)
+})
+
+test('typing edits the address line and Enter goes there', () => {
+  const m = boot('/')
+  const r = m.ram
+  press(m, 'proj')
+  assert.equal(r[M.edit], 1)
+  assert.equal(cString(r, M.terminal), title + '/proj')
+  press(m, Key.backspace, Key.backspace, 'ojects', Key.enter)
+  assert.equal(r[M.edit], 0)
+  assert.equal(r[M.page], resolve('/projects'))
+  press(m, '/', 'about', Key.escape)
+  assert.equal(r[M.edit], 0)
+  run(m, 200)
+  assert.equal(cString(r, M.terminal), title + '/projects')
+})
+
+test('Tab cycles through links and Enter follows the selection', () => {
+  const m = boot('/about', 40, 30)
+  const r = m.ram
+  const table = links(m)
+  press(m, Key.tab)
+  assert.equal(r[M.selected], 0)
+  // Back past the first link lets go, so focus can leave the screen.
+  press(m, Key.backTab)
+  assert.equal(r[M.selected], 0xff)
+  press(m, Key.backTab)
+  assert.equal(r[M.selected], table.length - 1)
+  press(m, Key.tab)
+  assert.equal(r[M.selected], 0xff)
+  press(m, Key.backTab)
+  r[M.out] = 0
+  press(m, Key.enter)
+  assert.equal(r[M.page], table.at(-1)!.entry)
+  assert.equal(r[M.page], 0)
+})
+
+test('arrow keys walk every link on a long page, scrolling to reach them', () => {
+  const m = boot('/ls', 30, 6)
+  const r = m.ram
+  const all = entries[resolve('/ls')].body.match(/\]\(/g)!.length
+  const seen: number[] = []
+  // Down from the address line lands on the first link.
+  for (let i = 0; i < r[M.total] + all; i++) {
+    press(m, Key.down)
+    if (r[M.selected] !== 0xff) {
+      const e = links(m)[r[M.selected]].entry
+      if (seen.at(-1) !== e) seen.push(e)
+    }
+  }
+  assert.equal(seen.length, all)
+  assert.equal(seen.at(-1), links(m).at(-1)!.entry)
+  assert.equal(r[M.scroll], r[M.total] - 6)
+  // Up walks back to the top, and one more returns to the address line.
+  for (let i = 0; i < r[M.total] + all; i++) press(m, Key.up)
+  assert.equal(r[M.scroll], 0)
+  assert.equal(r[M.selected], 0xff)
+  // Tab jumps to a link that is off screen.
+  press(m, Key.backTab)
+  assert.equal(links(m)[r[M.selected]].entry, seen.at(-1))
+})
+
+test('Down from an edit moves to the links, and Escape goes home', () => {
+  const m = boot('/projects', 40, 20)
+  const r = m.ram
+  press(m, 'ab', Key.down)
+  assert.equal(r[M.edit], 0)
+  assert.equal(r[M.selected], 0)
+  press(m, 'ab', Key.escape)
+  assert.equal(r[M.edit], 0)
+  assert.equal(r[M.page], resolve('/projects'))
+  press(m, Key.escape)
+  assert.equal(r[M.page], 0)
+  assert.equal(cString(r, M.request), '/')
+})
+
+test('a missing page looks like home, under the address that missed', () => {
+  const m = boot('/nope', 40, 6)
+  const r = m.ram
+  assert.equal(r[M.page], resolve('/404'))
+  assert.equal(r[M.pageView], 0)
+  assert.equal(cString(r, M.request), '/nope')
+  assert.match(screen(m)[0], /^No such page/)
+  assert.ok(links(m).some((l) => l.entry === resolve('/about')))
+  run(m, 60)
+  assert.equal(cString(r, M.terminal), title + '/nope')
+  // Then the stray path backspaces away, one character at a time, to home.
+  const seen = new Set<string>()
+  for (let i = 0; i < 400; i++) {
+    run(m, 1)
+    seen.add(cString(r, M.terminal))
+  }
+  assert.equal(r[M.page], 0)
+  assert.equal(cString(r, M.request), '/')
+  for (const line of [title + '/nop', title + '/no', title + '/n', title + '/']) assert.ok(seen.has(line), line)
+})
+
+test('long pages scroll within their total height', () => {
+  const m = boot('/about', 18, 6)
+  const r = m.ram
+  const total = r[M.total]
+  assert.ok(total > 6)
+  const top = screen(m)[0]
+  press(m, Key.down)
+  assert.equal(r[M.scroll], 1)
+  assert.equal(screen(m)[0], screen(boot('/about', 18, 30))[1])
+  press(m, Key.pageDown, Key.pageDown, Key.pageDown, Key.pageDown)
+  assert.equal(r[M.scroll], total - 6)
+  press(m, Key.pageUp, Key.pageUp, Key.pageUp, Key.pageUp)
+  assert.equal(screen(m)[0], top)
+  // Link rows are relative to the visible window.
+  assert.ok(links(m).every((l) => l.row < 6))
+})
+
+test('easter eggs poke RAM, and /ls lists every path in flash', () => {
+  const m = boot('/storm')
+  const r = m.ram
+  assert.equal(r[M.rainTarget], 235)
+  assert.equal(r[M.weather], 3)
+  request(m, '/harbor')
+  run(m, 12)
+  assert.equal(r[M.world], 0x8a)
+  request(m, '/ls')
+  run(m, 40)
+  const lines = boot('/ls', 40, 60)
+  const listed = screen(lines).filter(Boolean)
+  for (const e of entries)
+    if (e.path !== '/ls') assert.equal(listed.some((l) => l === e.path || l.startsWith(e.path + ' ')), !e.hidden, e.path)
+  // The usual ways of asking for a listing all get one.
+  for (const alias of ['/dir', '/ls -la', '/tree', '/sitemap']) assert.deepEqual(screen(boot(alias, 40, 60)), screen(lines), alias)
+  // External paths resolve too, as redirects.
+  r[M.out] = 0
+  request(m, '/x')
+  run(m, 2)
+  assert.equal(r[M.out], Out.external)
+  assert.equal(r[M.outArg], resolve('/x'))
+})
+
+test('weather drifts toward its targets', () => {
+  const m = boot('/')
+  const r = m.ram
+  r[M.rainTarget] = 40
+  r[M.fogTarget] = 12
+  run(m, 200)
+  assert.equal(r[M.rain], 40)
+  assert.equal(r[M.fog], 12)
+})
+
+test('the firmware drives the noise channel, lightning and the thunder after it', () => {
+  const m = boot('/storm')
+  const r = m.ram
+  run(m, 400)
+  assert.equal(r[M.hiss], r[M.rain])
+  assert.ok(r[M.gust] >= 80)
+  // Watch for a strike, then for its thunder a moment later.
+  let struck = -1,
+    thundered = -1
+  for (let i = 0; i < 6000 && thundered < 0; i++) {
+    run(m, 1)
+    if (r[M.strike] && struck < 0) {
+      struck = i
+      r[M.strike] = 0
+    }
+    if (r[M.sfx] & 0x80 && struck >= 0) thundered = i
+    r[M.sfx] = 0
+  }
+  assert.ok(struck >= 0, 'lightning struck')
+  assert.ok(thundered - struck >= 9 && thundered - struck < 180, 'thunder followed after ' + (thundered - struck))
+})
+
+test('a foghorn sounds in harbor fog', () => {
+  const m = boot('/harbor')
+  const r = m.ram
+  r[M.weather] = 0
+  r[M.fog] = 200
+  let horns = 0
+  for (let i = 0; i < 60 * 70; i++) {
+    run(m, 1)
+    if (r[M.sfx] & 0x40) horns++
+    r[M.sfx] = 0
+  }
+  assert.ok(horns >= 1 && horns <= 4, horns + ' horns')
+})
+
+test('the program counter maps back to the line of C it came from', async () => {
+  const { readFileSync } = await import('node:fs')
+  const { sourceLine, functionAt } = await import('../src/source.ts')
+  const source = readFileSync(new URL('../firmware/main.c', import.meta.url), 'utf8').split('\n')
+  const m = boot('/')
+  // Between frames the core waits at the ecall in frame().
+  const line = sourceLine(m.pc - 4)
+  assert.ok(line > 0 && line <= source.length)
+  assert.equal(functionAt(source, line), 'frame')
+  assert.match(source[line - 1], /ecall/)
+})

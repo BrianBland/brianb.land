@@ -2,7 +2,7 @@ import { sequencerMarkup } from './sequencer.ts'
 import { clockScale, volts, type Timing } from './timing.ts'
 import { waves, tuning, decay, tempo, attack, swing, balance, delayBeats } from './audio.ts'
 import { hex, M, worlds } from './machine.ts'
-import { horizontalScale, verticalScale } from './landscape.ts'
+import { horizontalScale, verticalScale, roofWaves } from './landscape.ts'
 
 export const flagLabels = ['Water', 'Forest', 'Snow', 'Relief', 'Moon', 'Aurora', 'ID 1', 'ID 0']
 const weights = Array.from({ length: 8 }, (_, i) => String(128 >> i))
@@ -29,7 +29,38 @@ const registers = [
     decode: (v: number) => `Stars ${v >> 4} · Glow ${v & 15}`,
   },
   { address: M.auto, label: 'Rotation', bits: weights, decode: (v: number) => (v ? v + ' s' : 'Hold') },
+  {
+    address: M.roof,
+    label: 'Roofs',
+    bits: ['Finial', 'Tier 2', 'Tier 1', 'Cap 4', 'Cap 2', 'Cap 1', 'Wave 1', 'Wave 0'],
+    decode: (v: number) =>
+      roofWaves[v & 3] + (v & 0x60 ? ' · ' + ((v >> 5) & 3) + ' tiers' : '') + (v & 128 ? ' · finials' : ''),
+  },
+  {
+    address: M.towers,
+    label: 'Buildings',
+    bits: weights,
+    decode: (v: number) => (v ? (v / 64).toFixed(2) + '× tall' : 'None'),
+  },
+  { address: M.blocks, label: 'Block width', bits: weights, decode: (v: number) => (v / 64).toFixed(2) + '×' },
+  {
+    address: M.spread,
+    label: 'Spread',
+    bits: ['Depth 2', 'Depth 1', 'Town 2', 'Town 1', 'Dense 8', 'Dense 4', 'Dense 2', 'Dense 1'],
+    decode: (v: number) =>
+      ['Even', 'One town', 'Two towns', 'Scattered'][(v >> 4) & 3] + ' · ' + (1 + (v >> 6)) + ' rows',
+  },
+  { address: M.rain, label: 'Rain', bits: weights, decode: (v: number) => Math.round((100 * v) / 255) + '%' },
+  { address: M.fog, label: 'Fog', bits: weights, decode: (v: number) => Math.round((100 * v) / 255) + '%' },
+  { address: M.wind, label: 'Wind', bits: weights, decode: (v: number) => Math.round((100 * v) / 255) + '%' },
+  {
+    address: M.weather,
+    label: 'Weather',
+    bits: ['', '', '', '', '', '', 'Storm', 'Drift'],
+    decode: (v: number) => (v & 2 ? 'Storm' : v & 1 ? 'Drifting' : 'Fixed'),
+  },
 ]
+const depthOf = (v: number) => Math.round((100 * v) / 255) + '%'
 const percent = (v: number) => Math.round((100 * v) / 128) + '%'
 const rhythm = ['1', '+', '2', '+', '3', '+', '4', '+']
 const pattern = (v: number) => v.toString(2).padStart(8, '0').replaceAll('0', '·').replaceAll('1', '♪')
@@ -116,6 +147,20 @@ const groups: { name: string; summary: (r: Uint8Array) => string; rows: Register
     ],
   },
 ]
+groups.push({
+  name: 'Noise',
+  summary: (r: Uint8Array) => (r[M.hiss] || r[M.gust] ? 'Rain ' + depthOf(r[M.hiss]) + ' · Wind ' + depthOf(r[M.gust]) : 'Quiet'),
+  rows: [
+    { address: M.hiss, label: 'Hiss', bits: weights, decode: (v: number) => depthOf(v) },
+    { address: M.gust, label: 'Gust', bits: weights, decode: (v: number) => depthOf(v) },
+    {
+      address: M.sfx,
+      label: 'Effects',
+      bits: ['Thunder', 'Horn', 'Far 32', 'Far 16', 'Far 8', 'Far 4', 'Far 2', 'Far 1'],
+      decode: (v: number) => (v & 0xc0 ? 'Firing' : 'Idle'),
+    },
+  ],
+})
 const soundRegisters = groups.flatMap((g) => g.rows)
 const speakerRegisters = [
   {
@@ -133,8 +178,28 @@ const speakerRegisters = [
   },
 ]
 const depth = (v: number) => Math.round((100 * v) / 255) + '%'
+const two = (v: number) => String(v).padStart(2, '0')
+/** The real-time clock: the time of day, then the weather it drives. */
+const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const rtcRegisters: Register[] = [
+  { address: M.hour, label: 'Hour', bits: weights, decode: (v: number) => two(v % 24) + ' h' },
+  { address: M.minute, label: 'Minute', bits: weights, decode: (v: number) => two(v % 60) + ' m' },
+  { address: M.second, label: 'Second', bits: weights, decode: (v: number) => two(v % 60) + ' s' },
+  {
+    address: M.timelapse,
+    label: 'Timelapse',
+    bits: weights,
+    decode: (v: number) => (v === 0 ? 'Stopped' : v === 1 ? 'Real time' : v + ' min/s'),
+  },
+  { address: M.day, label: 'Day', bits: weights, decode: (v: number) => String(v) },
+  { address: M.month, label: 'Month', bits: weights, decode: (v: number) => months[(v + 11) % 12] },
+  { address: M.year, label: 'Year', bits: weights, decode: (v: number) => String(2000 + v) },
+  { address: M.weekday, label: 'Weekday', bits: weights, decode: (v: number) => days[v % 7] },
+]
 const banks = {
   scene: registers,
+  time: rtcRegisters,
   synth: soundRegisters,
   speaker: speakerRegisters,
   clock: [
@@ -207,7 +272,9 @@ export function sceneMarkup(bank: Bank) {
           '</div><canvas id="scope" width="800" height="76"></canvas><div class="readout"><span id="reading"></span><button id="nominal">Restore defaults</button></div>'
         : audio
           ? sequencerMarkup
-          : legendRow
+          : bank === 'time'
+            ? '<div class="path-label">RTC → Sun · Moon · Stars · Lights</div><div class="readout"><span id="reading" class="clock"></span></div>'
+            : legendRow
   return `<div class="scene ${bank}">${header}${rows}</div>`
 }
 function set(el: Element, v: string) {
@@ -223,6 +290,20 @@ export function renderScene(
 ) {
   if (bank === 'synth')
     root.querySelectorAll('summary span').forEach((el, i) => set(el, groups[i].summary(ram)))
+  if (bank === 'time')
+    set(
+      root.querySelector('#reading')!,
+      [ram[M.hour] % 24, ram[M.minute] % 60, ram[M.second] % 60].map(two).join(':') +
+        '  ·  ' +
+        days[ram[M.weekday] % 7].slice(0, 3) +
+        ' ' +
+        ram[M.day] +
+        ' ' +
+        months[(ram[M.month] + 11) % 12] +
+        ' ' +
+        (2000 + ram[M.year]) +
+        (ram[M.timelapse] > 1 ? '  ·  ' + ram[M.timelapse] + '× minutes' : ''),
+    )
   root.querySelectorAll<HTMLElement>('[data-id]').forEach((el) => {
     el.classList.toggle(
       'current',

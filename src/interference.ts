@@ -1,4 +1,5 @@
 import { M, hex } from './machine.ts'
+import { chips, led, rows } from './memory.ts'
 import type { Board } from './board.ts'
 import type { Inspector } from './inspector.ts'
 import { nearest, ports } from './signals.ts'
@@ -16,7 +17,7 @@ export function inputSample(r: Uint8Array, x: number, y: number, p: number, t: n
   r[M.pressure] = sample(p, r[M.modP], t * 12)
 }
 
-type CircuitBoard = Pick<Board, 'traces' | 'targets' | 'machine' | 'signals'> & {
+type CircuitBoard = Pick<Board, 'traces' | 'targets' | 'machine' | 'signals' | 'touched'> & {
   display: { pixels: { width: number; height: number } }
 }
 export class Circuit {
@@ -117,9 +118,16 @@ export class Circuit {
       s.pulse(10 + track)
       this.after(0.34, () => s.light(5))
     }
-    if (id >= 1 && id <= 4) {
+    if ((id >= 1 && id <= 4) || id === 11) {
       s.pulse(track, true)
       this.after(0.29, transmit)
+    }
+    // Memory chips: the LED under the finger is the bit that flips.
+    const chip = id === 11 ? 4 : id >= 1 && id <= 4 && !(id === 1 && lane >= 0) ? id - 1 : -1
+    if (chip >= 0) {
+      const { row, col } = led(chip, u, v)
+      b.touched = { chip, row, col, until: performance.now() / 1000 + 0.8 }
+      return flip(rows(chip)[row], 7 - col, chips[chip])
     }
     switch (id) {
       case 0:
@@ -130,16 +138,8 @@ export class Circuit {
         this.after(0.34, () => s.light(1))
         break
       case 1:
-        if (lane >= 0) flip(M.seed, lane % 8, 'BUS ' + hex(lane))
-        else flip([M.seed, M.height, M.width, M.world][Math.floor(u * 4)], Math.floor(v * 8), 'SCENE')
+        flip(M.seed, lane % 8, 'BUS ' + hex(lane))
         break
-      case 2:
-        flip(M.palette + Math.floor(u * 16) * 3 + Math.floor(v * 3), 6 + (v > 0.5 ? 1 : 0), 'RGB')
-        break
-      case 3:
-        flip(M.terminal + Math.floor(u * 11), Math.floor(v * 6), 'TEXT')
-        break
-      case 4:
       case 5: {
         const { width, height } = b.display.pixels
         const start = M.video + Math.floor(v * height) * width
@@ -296,17 +296,17 @@ export class Interference extends Circuit {
     window.addEventListener('blur', () => this.cancel())
   }
   private position(e: PointerEvent | Touch) {
-    const canvas = this.inspector.board.ctx.canvas
+    const board = this.inspector.board
     const point = boardPoint(
       this.inspector.root.getBoundingClientRect(),
-      canvas.width,
-      canvas.height,
+      board.w,
+      board.h,
       e.clientX,
       e.clientY,
     )
     const r = this.board.machine.ram
-    this.rawX = r[M.pointerX] = Math.round(Math.max(0, Math.min(1, point.x / canvas.width)) * 255)
-    this.rawY = r[M.pointerY] = Math.round(Math.max(0, Math.min(1, point.y / canvas.height)) * 255)
+    this.rawX = r[M.pointerX] = Math.round(Math.max(0, Math.min(1, point.x / board.w)) * 255)
+    this.rawY = r[M.pointerY] = Math.round(Math.max(0, Math.min(1, point.y / board.h)) * 255)
     this.rawPressure = r[M.pressure] = Math.round(
       (('pressure' in e ? e.pressure : e.force) || 0.5) * 255,
     )

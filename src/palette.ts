@@ -17,7 +17,7 @@ export function toLab(red: number, green: number, blue: number) {
     0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
   ]
 }
-function fromLab(L: number, a: number, b: number) {
+export function fromLab(L: number, a: number, b: number) {
   const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3
   const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3
   const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3
@@ -42,6 +42,7 @@ export function gradedPalette(r: Uint8Array, world = r[M.world] & 3) {
   if (!world && !rotation) return output
   const grade = grades[world]
   for (let i = 0; i < colors.length; i++) {
+    // The terminal stays phosphor green in every scene.
     if (i === 16 || i === 17) continue
     const k = i * 3
     const [L, a, b] = toLab(output[k], output[k + 1], output[k + 2])

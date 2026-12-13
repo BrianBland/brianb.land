@@ -12,6 +12,12 @@ export function sky(
   time: number,
   flags: number,
   ink: string[],
+  /** 1 at night, 0 by day. */
+  dark = 1,
+  hour = 0,
+  /** The sky above the hills, in LCD cells, and cells per canvas unit. */
+  clip?: Path2D,
+  cell = 1,
 ) {
   ctx.save()
   if (flags & 4) {
@@ -35,7 +41,7 @@ export function sky(
         ctx.save()
         ctx.translate(i * pitch, Math.round(bottom / pitch) * pitch)
         ctx.scale(1, len)
-        ctx.globalAlpha = (j ? 0.31 : 0.44) * fade * ray[i % 2048] * (0.78 + 0.22 * Math.sin(x * 4 + t))
+        ctx.globalAlpha = dark * (j ? 0.31 : 0.44) * fade * ray[i % 2048] * (0.78 + 0.22 * Math.sin(x * 4 + t))
         ctx.fillStyle = ribbon
         ctx.fillRect(0, -1, pitch + 0.15, 1)
         ctx.restore()
@@ -43,10 +49,19 @@ export function sky(
     }
   }
   ctx.globalCompositeOperation = 'source-over'
-  if (flags & 8) {
+  // The moon rides opposite the sun and sets behind the hills.
+  const moonHour = (hour + 12) % 24
+  const rise = Math.sin(((moonHour - 6) / 12) * Math.PI)
+  if (flags & 8 && rise > -0.15) {
     const ring = (flags & 3) === 1
-    const x = w * (ring ? 0.69 : 0.785),
-      y = h * 0.198
+    const x = w * (0.15 + 0.7 * ((moonHour - 6) / 12)),
+      y = h * (0.62 - 0.5 * rise)
+    if (clip) {
+      ctx.save()
+      ctx.scale(cell, cell)
+      ctx.clip(clip)
+      ctx.scale(1 / cell, 1 / cell)
+    }
     const radius = Math.max(2, Math.round((Math.min(w, h) * (ring ? 0.088 : 0.036)) / pitch))
     ctx.save()
     ctx.translate(x, y)
@@ -54,10 +69,10 @@ export function sky(
     const glow = ctx.createRadialGradient(0, 0, radius * 0.55, 0, 0, radius * 2.8)
     glow.addColorStop(0, ink[10])
     glow.addColorStop(1, 'transparent')
-    ctx.globalAlpha = 0.3
+    ctx.globalAlpha = 0.3 * dark
     ctx.fillStyle = glow
     ctx.fillRect(-radius * 3, -radius * 3, radius * 6, radius * 6)
-    ctx.globalAlpha = 1
+    ctx.globalAlpha = 0.35 + 0.65 * dark
     for (let j = -radius; j <= radius; j++) {
       const half = Math.round(Math.sqrt(radius * radius - j * j))
       const cutY = j + Math.round(0.28 * radius)
@@ -79,6 +94,7 @@ export function sky(
         if (Math.abs(i) > radius) ctx.fillRect(i, Math.round(-i * 0.32 - lift), 1, 1)
       }
     ctx.restore()
+    if (clip) ctx.restore()
   }
   if (flags & 32) {
     ctx.fillStyle = ink[21]

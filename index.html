@@ -14,20 +14,12 @@
       <canvas
         id="screen"
         tabindex="0"
-        role="button"
-        aria-label="brianb.land — Inspect computer"
+        role="application"
+        aria-roledescription="computer"
+        aria-label="BB-32E. Type a path and press Enter, or Tab through links. Press and hold the glass to break it."
       ></canvas>
-      <div id="glass"></div>
-      <header>
-        <nav>
-          <a href="https://github.com/brianbland" target="_blank" rel="noopener noreferrer"
-            >GitHub <svg viewBox="0 0 16 16"><path d="M3 13 13 3M4 3h9v9" /></svg
-          ></a>
-          <a href="https://x.com/brianisbland" target="_blank" rel="noopener noreferrer"
-            >X <svg viewBox="0 0 16 16"><path d="M3 13 13 3M4 3h9v9" /></svg
-          ></a>
-        </nav>
-      </header>
+      <article id="text" aria-live="polite"><!--page--></article>
+      <input id="address" aria-label="Address" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" tabindex="-1" />
       <div id="hardware"></div>
       <footer>
         <button id="shuffle" aria-label="Reroll landscape" title="Reroll landscape">

@@ -129,6 +129,10 @@ export class Synth {
     this.timing = timing
     this.ram = ram
   }
+  /** Where the noise channel joins: after the tone filter, before the mix gate and amplifier. */
+  get noiseInput(): AudioNode | undefined {
+    return this.mix
+  }
   get playing() {
     return !!this.ram[M.sound] && this.ctx?.state === 'running' && this.ctx.currentTime > 0
   }
@@ -227,6 +231,35 @@ export class Synth {
     start.connect(c.destination)
     start.start()
     this.schedule()
+  }
+  /** A short glassy crack: a click, then filtered noise that rings down. */
+  crack(energy: number) {
+    const c = this.ctx
+    if (!c || c.state !== 'running' || !this.ram[M.sound]) return
+    const now = c.currentTime
+    const length = Math.floor(c.sampleRate * (0.12 + energy * 0.25))
+    const buffer = c.createBuffer(1, length, c.sampleRate)
+    const data = buffer.getChannelData(0)
+    // Sparse impulses read as glass fracturing. Dense noise reads as static.
+    for (let i = 0; i < length; i++) {
+      const t = i / length
+      data[i] = Math.random() < 0.08 + 0.5 * (1 - t) ** 6 ? (Math.random() * 2 - 1) * (1 - t) ** 2 : 0
+    }
+    const source = c.createBufferSource()
+    source.buffer = buffer
+    const tone = c.createBiquadFilter()
+    tone.type = 'highpass'
+    tone.frequency.value = 1400 - energy * 700
+    const ring = c.createBiquadFilter()
+    ring.type = 'peaking'
+    ring.frequency.value = 3200 + Math.random() * 1800
+    ring.Q.value = 9
+    ring.gain.value = 14
+    const level = c.createGain()
+    level.gain.setValueAtTime(0.16 + energy * 0.2, now)
+    level.gain.exponentialRampToValueAtTime(0.001, now + length / c.sampleRate)
+    source.connect(tone).connect(ring).connect(level).connect(c.destination)
+    source.start(now)
   }
   updateMute() {
     if (!this.master || !this.ctx) return

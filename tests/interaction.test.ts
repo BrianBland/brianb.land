@@ -301,3 +301,14 @@ test('the regulator trace preserves dips across recovery and ages them out in re
   timing.advance(r, 3.3, 0.1)
   assert.ok(timing.railTrace.every((v) => v === 1))
 })
+
+test('a touch on a memory chip lands on the LED beneath it', async () => {
+  const { led, rows } = await import('../src/memory.ts')
+  assert.deepEqual(led(0, 0, 0), { row: 0, col: 0 })
+  assert.deepEqual(led(4, 0.999, 0.999), { row: 7, col: 7 })
+  const middle = led(2, 0.5, 0.59)
+  assert.ok(middle.row >= 2 && middle.row <= 5 && middle.col >= 3 && middle.col <= 4)
+  // RTC shows the time, then the date. RAM shows the firmware's variables.
+  assert.deepEqual(rows(4), [0x2e8, 0x2e9, 0x2ea, 0x2eb, 0x2f8, 0x2f9, 0x2fa, 0x2fb])
+  assert.equal(rows(3)[0], 0x120)
+})

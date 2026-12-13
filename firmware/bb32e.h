@@ -1,0 +1,83 @@
+// BB-32E memory map, as seen by the firmware. Mirrors src/machine.ts.
+#pragma once
+typedef unsigned char u8;
+typedef unsigned short u16;
+typedef unsigned int u32;
+
+#define REG(a) (*(u8 *)(a))
+#define BUF(a) ((u8 *)(a))
+
+// Scenery and panel
+#define SPEED REG(0x52)
+#define HOSTNAME BUF(0x60) // 16 bytes, NUL padded
+#define NAME BUF(0x70)     // 16 bytes, NUL padded
+
+// Devices
+#define TICKS REG(0xe0)
+#define BLINK REG(0xe1)
+#define LENGTH REG(0xe2)
+#define STRESS REG(0xe3)
+#define PRESSURE REG(0xe4)
+#define GLASS REG(0xe6) // 0 intact, 1 giving way, 2 open
+#define HOLD REG(0xea)
+#define CARET REG(0xf1)
+
+// Sound chip noise channel
+#define HISS REG(0x2dd)  // rain bed level
+#define GUST REG(0x2de)  // wind bed level
+#define SFX REG(0x2df)   // one-shot triggers, cleared by the chip once played
+enum { SFX_THUNDER = 0x80, SFX_HORN = 0x40 }; // bits 5-0: thunder distance
+
+// Scenery
+#define WORLD REG(0x50)
+
+// Real-time clock and weather
+#define RAIN REG(0x2ec)
+#define FOG REG(0x2ed)
+#define WIND REG(0x2ee)
+#define WEATHER REG(0x2ef) // bit 0 auto drift, bit 1 storm
+#define ENTROPY (*(u32 *)0x2f0)
+#define RAIN_TO REG(0x2f4)
+#define FOG_TO REG(0x2f5)
+#define WIND_TO REG(0x2f6)
+#define STRIKE REG(0x2f7) // a lightning flash: distance, cleared by the display
+
+// Console
+#define LINE BUF(0x980)   // address line, NUL terminated
+#define TARGET BUF(0x9b0) // what the address line is becoming
+#define KEYS BUF(0x9e0)   // 16 byte key ring
+#define COLS REG(0x9f0)
+#define ROWS REG(0x9f1)
+#define VIEW REG(0x9f2) // 0 home, 1 page
+#define SCROLL REG(0x9f3)
+#define PAGE REG(0x9f4)
+#define NLINKS REG(0x9f5)
+#define SEL REG(0x9f6)
+#define PCOL REG(0x9f7)
+#define PROW REG(0x9f8)
+#define EVENTS REG(0x9f9)
+#define KWRITE REG(0x9fa)
+#define KREAD REG(0x9fb)
+#define OUT REG(0x9fc)
+#define OUTARG REG(0x9fd)
+#define EDIT REG(0x9fe)
+#define TOTAL REG(0x9ff)
+#define LINKS BUF(0xa00)   // 16 x {row, col, length, entry}
+#define REQUEST BUF(0xa40) // 64 byte path
+#define SCREEN BUF(0xa80)  // COLS x ROWS characters
+
+#define LINE_MAX 47
+#define REQUEST_MAX 63
+#define MAX_LINKS 16
+
+enum { EV_CLICK = 1, EV_NAVIGATE = 2, EV_RESIZE = 4 };
+// OUT_HARDWARE asks the host to run a device action, named by entry OUTARG.
+enum { OUT_COMMIT = 1, OUT_EXTERNAL = 2, OUT_HARDWARE = 4 };
+enum { K_BACKSPACE = 8, K_TAB = 9, K_BACKTAB = 11, K_ENTER = 13, K_UP = 17, K_DOWN = 18,
+       K_PAGEUP = 19, K_PAGEDOWN = 20, K_LEFT = 21, K_RIGHT = 22, K_ESCAPE = 27 };
+
+// Page store in flash
+#define STORE ((const u8 *)0x18000)
+enum { KIND_PAGE = 0, KIND_EXTERNAL = 1, KIND_HARDWARE = 2 };
+#define LINK_START 1
+#define LINK_END 2

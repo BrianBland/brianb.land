@@ -1,52 +1,52 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { magnification } from '../src/lens.ts'
-import { bleed } from '../src/blackout.ts'
-import { Panel } from '../src/panel.ts'
+import { bleed, fracture } from '../src/glass/cracks.ts'
+import { Membrane } from '../src/glass/membrane.ts'
 import { Machine, M } from '../src/machine.ts'
 import { landscape, random } from '../src/landscape.ts'
-test('subpixels fail in place, heal independently and clear in a bounded time', () => {
-  const panel = new Panel()
-  panel.resize(390, 844)
-  panel.damage(195, 549, 78, 0)
-  const at = (x: number, y: number) =>
-    3 * (Math.floor(y / panel.pitch) * panel.cols + Math.floor(x / panel.pitch))
-  const k = at(195, 549)
-  const center = panel.deadlines.slice(k, k + 3)
-  assert.ok(center.every((t) => t > 180))
-  assert.ok(new Set(center).size > 1)
-  assert.equal(panel.deadlines[at(195, 461)], 0)
-  const fixed = panel.deadlines.slice()
-  panel.damage(66, 85, 46, 30)
-  assert.deepEqual(panel.deadlines.slice(k, k + 3), fixed.slice(k, k + 3))
-  assert.ok(panel.lastRepair < 480)
-  panel.clear()
-  assert.ok(!panel.deadlines.some(Boolean))
+test('a pressed membrane deepens under load, lags in the fluid and settles flat', () => {
+  const m = new Membrane()
+  m.resize(60, 40)
+  const load = { x: 30, y: 20, radius: 6, force: 1 }
+  const at = (x: number, y: number) => m.height[y * 60 + x]
+  for (let i = 0; i < 30; i++) m.step(1 / 60, load)
+  assert.ok(at(30, 20) > 0.6 && at(30, 20) < 1.3)
+  assert.ok(at(30, 20) > at(36, 20) && at(36, 20) > at(50, 20))
+  assert.ok(m.pool[20 * 60 + 30] > 0.2)
+  // Release. The glass springs back quickly and the fluid drains slowly.
+  for (let i = 0; i < 12; i++) m.step(1 / 60, null)
+  assert.ok(Math.abs(at(30, 20)) < 0.15)
+  assert.ok(m.pool[20 * 60 + 30] > 0.1)
+  for (let i = 0; i < 900 && m.active; i++) m.step(1 / 60, null)
+  assert.ok(!m.active)
+  assert.ok(m.height.every(Number.isFinite) && m.pool.every((p) => p >= 0 && p < 0.01))
 })
-test('the depression joins the surrounding display continuously without folding over', () => {
-  let last = 0
-  for (let i = 1; i <= 100; i++) {
-    const q = i / 100
-    const displaced = q * magnification(q, 1)
-    assert.ok(displaced > last)
-    assert.equal(magnification(q, 0), 1)
-    last = displaced
-  }
-  assert.equal(last, 1)
-  assert.equal(magnification(2, 1), 1)
+test('with reduced motion the bruise follows the finger and clears on release', () => {
+  const m = new Membrane()
+  m.resize(40, 40)
+  m.step(1 / 60, { x: 20, y: 20, radius: 5, force: 1 }, true)
+  assert.ok(m.height[20 * 40 + 20] > 0.9 && m.active)
+  m.step(1 / 60, null, true)
+  assert.ok(!m.active && m.height.every((z) => z === 0))
 })
-test('liquid crystal bleed spreads from contact and covers the entire panel', () => {
-  for (const [x, y] of [
-    [0, 0],
-    [90, 160],
-    [176, 10],
-  ]) {
-    const field = bleed(180, 320, x, y)
-    assert.equal(field[y * 180 + x], 0)
-    assert.ok(field.every((v) => v >= 0 && v <= 1))
-    assert.ok(field.includes(1))
-    assert.ok(field[(y >= 160 ? 0 : 319) * 180 + 90] > field[y * 180 + x + 1])
-  }
+test('a moving load leaves a fading trail behind it', () => {
+  const m = new Membrane()
+  m.resize(80, 30)
+  for (let i = 0; i < 60; i++) m.step(1 / 60, { x: 10 + i, y: 15, radius: 5, force: 1 })
+  const pool = (x: number) => m.pool[15 * 80 + x]
+  assert.ok(pool(60) > pool(40) && pool(40) > pool(15))
+  assert.ok(pool(40) > 0.02)
+})
+test('cracks radiate from the impact and cut the glass into shards', () => {
+  const f = fracture(400, 300, 0.6, 800, 600, 7)
+  assert.deepEqual([f.x, f.y], [0.5, 0.5])
+  assert.ok(f.cracks.length > 8 && f.shards.length >= 5)
+  for (const c of f.cracks) assert.ok(c.points.every(([x, y]) => x > -0.1 && x < 1.1 && y > -0.1 && y < 1.1))
+  assert.deepEqual(fracture(400, 300, 0.6, 800, 600, 7), f)
+  const small = fracture(400, 300, 0.1, 800, 600, 7)
+  const extent = (fr: typeof f) =>
+    Math.max(...fr.cracks.flatMap((c) => c.points.map(([x, y]) => Math.hypot(x - 0.5, (y - 0.5) * 0.75))))
+  assert.ok(extent(f) > extent(small))
 })
 test('automatic scenes stay within normal ranges even after extreme memory edits', () => {
   const m = new Machine(),

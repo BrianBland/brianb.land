@@ -1,4 +1,4 @@
-import { hex, M, Machine, regions, worlds } from './machine.ts'
+import { hex, M, Machine, regions, worlds, REQUEST_MAX } from './machine.ts'
 import { regNames } from './core.ts'
 import { cssColors } from './palette.ts'
 import { Sequencer } from './sequencer.ts'
@@ -15,6 +15,11 @@ import {
   drawTiming,
   type Bank,
 } from './scene.ts'
+import { entries, REPO } from './content/pages.ts'
+import { STORE, ENTRY_SIZE } from './content/store.ts'
+import { ROM } from './core.ts'
+import { sourceLine, functionAt } from './source.ts'
+import firmware from '../firmware/main.c?raw'
 import './inspector.css'
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
@@ -26,8 +31,28 @@ const group = (label: string, items: string) => `<div><div class="cap">${label}<
 const text = (el: HTMLElement, s: string) => {
   if (el.textContent !== s) el.textContent = s
 }
-const editors = [4, 0, 1, 2, 3, 3, 3, 5, 6, 7, 8]
-const letters = 'abcdefghijklmnopqrstuvwxyz0123456789.-_!?:/ @'
+const editors = [4, 0, 1, 2, 3, 3, 3, 5, 6, 7, 8, 9]
+const sourceLines = firmware.split('\n')
+/** Console registers, as the firmware sees them. */
+const consoleRegisters: [string, number][] = [
+  ['Columns', M.cols],
+  ['Rows', M.rows],
+  ['View', M.pageView],
+  ['Scroll', M.scroll],
+  ['Page', M.page],
+  ['Lines', M.total],
+  ['Links', M.links],
+  ['Selected', M.selected],
+  ['Editing', M.edit],
+  ['Output', M.out],
+]
+const kindMark = { page: '', external: '↗', device: '⚙' } as const
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
+const cString = (r: Uint8Array, at: number, max = 64) => {
+  let s = ''
+  for (let i = 0; i < max && r[at + i]; i++) s += String.fromCharCode(r[at + i])
+  return s
+}
 const channels = ['Red', 'Green', 'Blue']
 const deviceNames = [
   'Clock',
@@ -71,7 +96,8 @@ function describe(m: Machine, a: number) {
     b = m.ram[a]
   if (a < 64) return regNames[a >> 2] + ' · byte ' + (a % 4)
   if (fields[a]) return fields[a]
-  if (a === M.layout) return (b & 2 ? 'BGR' : 'RGB') + (b & 1 ? ' stripes' : ' triads')
+  if (a === M.layout)
+    return (b & 2 ? 'BGR' : 'RGB') + (b & 1 ? ' stripes' : ' triads') + ' · grille ' + (3 + (b >> 4))
   if (a >= M.hue && a < M.hue + 4)
     return worlds[a - M.hue] + ' hue · ' + Math.round((b * 360) / 256) + '°'
   if (a >= M.harmony && a < M.melody) return 'Chord · bar ' + (a - M.harmony + 1)
@@ -106,11 +132,11 @@ export class Inspector {
   mirror = false
   buffer = ''
   pad: 'address' | 'byte' | null = null
-  upper = false
   sequence = new Sequencer()
   get bank(): Bank | undefined {
     if (this.tab === 7) return 'clock'
     if (this.tab === 8) return 'power'
+    if (this.tab === 9) return 'time'
     return this.tab === 0 ? 'scene' : this.tab === 5 ? 'synth' : this.tab === 6 ? 'speaker' : undefined
   }
   onEdit = () => {}
@@ -162,12 +188,13 @@ export class Inspector {
         if (el.classList.contains('reg-byte') && !close) this.pad = 'byte'
       }
       if (d.bit !== undefined) this.edit(r[this.addr] ^ (128 >> Number(d.bit)))
-      if (d.char !== undefined) {
-        if (this.addr < M.terminal || this.addr >= M.terminal + 11) this.select(M.terminal)
-        const ch = letters[+d.char]
-        this.edit((this.upper ? ch.toUpperCase() : ch).charCodeAt(0))
-        this.select(M.terminal + ((this.addr - M.terminal + 1) % 11))
+      // A CPU register shows as one 32-bit word, most significant byte first.
+      if (d.wbit !== undefined) {
+        const n = Number(d.wbit)
+        this.select((this.addr & ~3) + 3 - (n >> 3))
+        this.edit(r[this.addr] ^ (128 >> (n & 7)))
       }
+      if (d.open !== undefined) this.navigate(entries[+d.open].path)
       if (d.key !== undefined) this.key(d.key)
       if (d.channel !== undefined) this.select(this.selectedColor() + Number(d.channel))
       switch (el.id) {
@@ -184,9 +211,6 @@ export class Inspector {
         case 'defaults':
           machine.resetColors()
           this.onEdit()
-          break
-        case 'upper':
-          this.upper = !this.upper
           break
         case 'cycle':
           r[M.hold] = +!r[M.hold]
@@ -233,11 +257,13 @@ export class Inspector {
         return
       }
       if (e.target instanceof HTMLInputElement) return
-      if (this.tab === 2 && !this.pad && e.key.length === 1 && e.key !== ' ' && /^[ -~]$/.test(e.key)) {
-        if (this.addr < 64 || this.addr >= 75) this.select(64)
-        this.edit(e.key.charCodeAt(0))
-        this.select(64 + ((this.addr - 63) % 11))
-      } else if (/^[A-Fa-f0-9]$/.test(e.key)) this.key(e.key.toUpperCase())
+      // The console tab types into the console itself.
+      const typed =
+        e.key.length === 1 && /^[ -~]$/.test(e.key)
+          ? e.key.charCodeAt(0)
+          : ({ Backspace: 8, Enter: 13 } as Record<string, number>)[e.key]
+      if (this.tab === 2 && !this.pad && typed) this.type(typed)
+      else if (/^[A-Fa-f0-9]$/.test(e.key)) this.key(e.key.toUpperCase())
       else if (e.key === 'Backspace') this.buffer = this.buffer.slice(0, -1)
       else if (e.key.startsWith('Arrow')) {
         const delta = (
@@ -276,14 +302,26 @@ export class Inspector {
       else this.edit(value)
     }
   }
+  /** Hand the firmware a path, as the browser does for a link. */
+  navigate(path: string) {
+    const r = this.machine.ram
+    r.fill(0, M.request, M.request + 64)
+    for (let i = 0; i < path.length && i < REQUEST_MAX; i++) r[M.request + i] = path.charCodeAt(i)
+    r[M.events] |= 2
+  }
+  /** A key into the console's key ring. */
+  type(code: number) {
+    const r = this.machine.ram
+    if (((r[M.keyWrite] - r[M.keyRead]) & 255) >= 16) return
+    r[M.keys + (r[M.keyWrite] & 15)] = code
+    r[M.keyWrite]++
+  }
   edit(value: number) {
     this.buffer = ''
     this.pad = null
     const m = this.machine
-    if (this.addr >= M.terminal && this.addr < M.terminal + 11) {
-      m.ram[M.hold] = 1
-      m.ram[M.length] = m.ram[M.caret] = 11
-    }
+    // Hand edits to the address line hold the typist off so they stay.
+    if (this.addr >= M.terminal && this.addr < M.target) m.ram[M.hold] = 1
     if (
       (sceneAddresses.includes(this.addr) && this.addr !== M.auto) ||
       (this.addr >= M.video && this.addr < M.mirror)
@@ -347,12 +385,29 @@ export class Inspector {
       case 2:
         return (
           group(
-            'Terminal',
-            '<div class="letters">' + list(11, (i) => button('addr', M.terminal + i, '')) + '</div>',
+            'Address line  /  $' + hex(M.terminal, 4),
+            '<div class="line"><span id="line"></span><small id="target"></small></div>' +
+              '<div class="row"><button id="cycle"></button><span class="hint">Type here to use the console</span></div>',
           ) +
-          '<div class="typing">' +
-          list(letters.length, (i) => button('char', i, '')) +
-          '</div><div class="row"><button id="upper">⇧ Shift</button><button id="cycle"></button></div>'
+          group(
+            'Console  /  $' + hex(M.cols, 4),
+            '<div class="registers">' +
+              consoleRegisters.map(([label, addr]) => button('addr', addr, label + '<b></b>')).join('') +
+              '</div>',
+          ) +
+          group('Links on screen  /  $' + hex(M.linkTable, 4), '<div class="entries" id="linkTable"></div>') +
+          group(
+            'Page store  /  flash $' + hex(ROM + STORE, 5),
+            '<div class="entries" id="store">' +
+              entries
+                .map((e, i) => {
+                  const at = ROM + STORE + 4 + i * ENTRY_SIZE
+                  const open = e.kind === 'page'
+                  return `<button ${open ? `data-open="${i}"` : 'disabled'} title="${esc(open ? 'Open ' + e.path : e.body)}"><small>$${hex(at, 5)}</small><span>${esc(e.path)}</span><small>${kindMark[e.kind]}</small></button>`
+                })
+                .join('') +
+              '</div>',
+          )
         )
       case 3:
         return (
@@ -408,21 +463,21 @@ export class Inspector {
     this.view = part
     this.machine.ram[M.view] = this.view + 1
     const p = this.board.targets[part]
-    const canvas = this.board.ctx.canvas
-    canvas.style.transform = `translate(${(canvas.width / 2 - p.x) * 2}px,${(canvas.height / 2 - p.y) * 2}px) scale(2)`
+    this.board.ctx.canvas.style.transform = `translate(${(this.board.w / 2 - p.x) * 2}px,${(this.board.h / 2 - p.y) * 2}px) scale(2)`
     this.select(
       [
         M.PC,
         M.world,
         this.color,
         M.terminal,
-        this.addr,
+        M.variables,
         M.video,
         M.mirror,
         M.tempo,
         M.level,
         M.rate,
         M.rail,
+        M.hour,
       ][part],
     )
     this.root.classList.add('inspect')
@@ -431,6 +486,10 @@ export class Inspector {
         ? group(
             'Instruction trace  /  10 Hz',
             '<div id="trace">' + list(6, () => '<button></button>') + '</div>',
+          ) +
+          group(
+            `<a id="sourceLabel" href="${REPO}/blob/main/firmware/main.c" target="_blank" rel="noopener" title="Open on GitHub">firmware/main.c</a>`,
+            '<pre id="source"></pre>',
           )
         : '<button id="tap" aria-label="Inspect pixel"><canvas id="preview" width="640" height="344"></canvas></button><div class="row"><span id="feedLabel"></span></div>'
     const keys = `<div class="keys" hidden>${list(16, (i) => button('key', hex(i, 1), hex(i, 1)))}</div>`
@@ -441,6 +500,12 @@ export class Inspector {
    <div id="editor">
    <div class="row"><button id="address" title="Enter address"></button><span id="desc"></span><button id="byte" title="Enter hex byte"></button></div>
    <div class="bits">${list(8, (i) => button('bit', i, '<b></b><small></small>'))}</div>
+   <div class="word" hidden>${list(
+     4,
+     (row) =>
+       `<button class="word-byte" data-addr="0"></button>` +
+       list(8, (i) => `<button data-wbit="${row * 8 + i}" aria-pressed="false"><b></b></button>`),
+   )}</div>
    ${keys}</div></div>`
     const debug = part === 0 || part === 4
     const music = tab === 5 || tab === 6
@@ -542,9 +607,9 @@ export class Inspector {
         $('usedBy'),
         role +
           ' · ' +
-          (slot === 16 || slot === 17
-            ? 'Fixed ink'
-            : worlds[world] + ' ' + rgb(this.display.palette, slot * 3)),
+          worlds[world] +
+          ' ' +
+          rgb(this.display.palette, slot * 3),
       )
       $('sample').style.background =
         'linear-gradient(120deg,' + ink[slot] + ' 50%, ' + this.display.ink[slot] + ' 50%)'
@@ -560,15 +625,26 @@ export class Inspector {
         el.querySelector('button')!.classList.toggle('selected', a === idx + i)
       })
     } else if (this.tab === 2) {
-      each('.letters button', (el, i) => {
-        const ch = r[M.terminal + i]
-        text(el, ch > 32 && ch < 127 ? String.fromCharCode(ch) : '·')
-      })
-      each('.typing button', (el, i) =>
-        text(el, letters[i] === ' ' ? '␣' : this.upper ? letters[i].toUpperCase() : letters[i]),
-      )
-      $('upper').classList.toggle('selected', this.upper)
+      const line = cString(r, M.terminal, r[M.length]),
+        caret = Math.min(r[M.caret], line.length)
+      const html =
+        esc(line.slice(0, caret)) + '<i>' + esc(line[caret] ?? ' ') + '</i>' + esc(line.slice(caret + 1))
+      if ($('line').innerHTML !== html) $('line').innerHTML = html
+      text($('target'), r[M.edit] ? 'editing' : '→ ' + cString(r, M.target))
       text($('cycle'), r[M.hold] ? 'Resume typing' : 'Freeze text')
+      each('.registers b', (el, i) => text(el, hex(r[consoleRegisters[i][1]])))
+      const rows = Array.from({ length: r[M.links] }, (_, i) => {
+        const k = M.linkTable + i * 4,
+          e = entries[r[k + 3]]
+        const label = cString(r, M.screen + r[k] * r[M.cols] + r[k + 1], r[k + 2])
+        return `<button data-addr="${k}" class="${i === r[M.selected] ? 'live' : ''}"><small>${r[k]},${r[k + 1]}</small><span>${esc(label)}</span><small>${esc(e?.path ?? '?')}</small></button>`
+      }).join('')
+      const table = $('linkTable')
+      if (table.dataset.html !== rows) {
+        table.dataset.html = rows
+        table.innerHTML = rows || '<small>None</small>'
+      }
+      each('#store button', (el, i) => el.classList.toggle('live', i === r[M.page]))
     } else if (this.tab === 3) {
       const page = a & ~31
       text($('range'), '$' + hex(page, 4) + ' – $' + hex(page + 31, 4))
@@ -584,11 +660,48 @@ export class Inspector {
         text(el, (i === 5 ? '→ ' : '  ') + '$' + hex(pc, 4) + '  ' + m.decode(pc))
       })
       each('.registers b', (el, i) => text(el, hex(m.reg(i), 8)))
+      // The C line the program counter came from, with a little context.
+      const line = sourceLine(m.pc)
+      if (line && $('source').dataset.line !== String(line)) {
+        $('source').dataset.line = String(line)
+        const first = Math.max(1, line - 5)
+        $('source').innerHTML = sourceLines
+          .slice(first - 1, first + 10)
+          .map((code, i) => {
+            const n = first + i
+            const html = String(n).padStart(4) + '  ' + esc(code)
+            return n === line ? `<b>${html}</b>` : html
+          })
+          .join('\n')
+        const label = $<HTMLAnchorElement>('sourceLabel')
+        text(label, 'firmware/main.c:' + line + '  ·  ' + functionAt(sourceLines, line) + '()')
+        label.href = REPO + '/blob/main/firmware/main.c#L' + line
+      }
+    }
+    // Registers are words: edit all four bytes at once.
+    const word = a < 64
+    this.root.querySelector<HTMLElement>('.bits')!.hidden = word
+    this.root.querySelector<HTMLElement>('.word')!.hidden = !word
+    if (word) {
+      const base = a & ~3
+      each('.word-byte', (el, row) => {
+        const at = base + 3 - row
+        el.dataset.addr = String(at)
+        text(el, 'B' + (3 - row) + ' ' + hex(r[at]))
+      })
+      each('[data-wbit]', (el, n) => {
+        const at = base + 3 - (n >> 3),
+          on = !!(r[at] & (128 >> (n & 7)))
+        text(el.querySelector('b')!, on ? '1' : '0')
+        el.setAttribute('aria-label', 'Bit ' + (31 - n))
+        el.setAttribute('aria-pressed', String(on))
+      })
     }
     each('[data-addr]:not(#swatches button)', (el) => {
       const addr = Number(el.dataset.addr)
       const bank = a === M.tint ? a : regionOf(a)[0]
-      el.classList.toggle('selected', el.closest('.map') ? bank === addr : addr === a)
+      const same = el.closest('.registers') && a < 64 ? (a & ~3) === addr : addr === a
+      el.classList.toggle('selected', el.closest('.map') ? bank === addr : same)
     })
     text($('address'), '$' + (this.pad === 'address' ? this.buffer.padEnd(4, '_') : hex(a, 4)))
     text($('byte'), this.pad === 'byte' ? this.buffer.padEnd(2, '_') : hex(b))
@@ -598,7 +711,13 @@ export class Inspector {
       const on = !!(b & (128 >> i))
       text(el.querySelector('b')!, on ? '1' : '0')
       const label =
-        a === M.world ? flagLabels[i] : a === M.layout && i >= 6 ? (i === 6 ? 'BGR' : 'Stripe') : ''
+        a === M.world
+          ? flagLabels[i]
+          : a === M.layout && i >= 6
+            ? i === 6 ? 'BGR' : 'Stripe'
+            : a === M.layout && i < 4
+              ? 'Grille'
+              : ''
       text(el.querySelector('small')!, label || String(7 - i))
       el.setAttribute('aria-label', 'Bit ' + (7 - i) + ' ' + label)
       el.setAttribute('aria-pressed', String(on))

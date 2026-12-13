@@ -10,6 +10,36 @@ const bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
 export const verticalScale = (v: number) => 0.22 + 0.78 * (v / 64) ** 1.32
 export const horizontalScale = (v: number) => 0.16 + 0.84 * (v / 64) ** 2.06
 
+/** Side outputs for the overlays that animate the scenery. */
+export type Extras = {
+  /** Lit windows as x, y, wall colour, lit colour. */
+  sites: number[]
+  /** The sky before stars were added. */
+  sky?: Uint8Array
+  /** 1 where terrain, water or buildings cover the sky. */
+  cover?: Uint8Array
+}
+
+/**
+ * Architecture registers. Buildings are drawn from a few bytes, the way the
+ * sound chip builds a voice from a waveform and an envelope:
+ *
+ * form:   bits 0–1 roof waveform (square, sine, triangle, saw), bits 2–4 how
+ *         much of the height is roof, bits 5–6 setback tiers, bit 7 finials
+ * height: 0 for no buildings, 64 for the harbor skyline
+ * width:  64 for harbor blocks
+ * spread: bits 0–3 density, bits 4–5 clustering (even, one town, two towns,
+ *         scattered), bits 6–7 depth layers less one
+ */
+export const architecture = [
+  [0x00, 0, 64, 0x00], // Alpine: wilderness
+  [0x11, 36, 150, 0x58], // Dunes: low, wide and domed
+  [0xa0, 64, 64, 0xcd], // Harbor: skyline with setbacks and masts
+  [0xce, 110, 84, 0x66], // Caldera: tiered spires on the flanks
+]
+export const roofWaves = ['Flat', 'Dome', 'Spire', 'Shed']
+/** Default scene flags for Alpine, Dunes, Harbor and Caldera. */
+export const recipes = [0xcc, 0x09, 0x8a, 0x9b]
 export function landscape(
   mem: Uint8Array,
   w: number,
@@ -19,7 +49,10 @@ export function landscape(
   heightByte = 64,
   widthByte = 64,
   skyByte = 0x88,
+  extras?: Extras,
+  arch: ArrayLike<number> = architecture[flags & 3],
 ) {
+  const sites = extras?.sites
   const stars = (skyByte >> 4) / 8,
     glow = (skyByte & 15) / 8
   const elevation = verticalScale(heightByte),
@@ -31,10 +64,19 @@ export function landscape(
   const forest = flags & 64
   const edge = Math.floor(h * 0.79)
   const unit = Math.min(h / 190, w / 260)
+  const cover = new Uint8Array(w * h)
+  let covering = false,
+    clouding = false
+  let skyCopy: Uint8Array | undefined
   const dot = (x: number, y: number, c: number) => {
     x = Math.floor(x)
     y = Math.floor(y)
-    if (x >= 0 && x < w && y >= 0 && y < h) mem[y * w + x] = c
+    if (x >= 0 && x < w && y >= 0 && y < h) {
+      mem[y * w + x] = c
+      if (covering) cover[y * w + x] = 1
+      // Clouds belong to the sky, not to the stars drawn on it.
+      else if (clouding && skyCopy) skyCopy[y * w + x] = c
+    }
   }
   const bar = (x: number, y: number, n: number, c: number) => {
     for (let i = 0; i < n; i++) dot(x + i, y, c)
@@ -65,6 +107,8 @@ export function landscape(
     }
   }
 
+  skyCopy = mem.slice(0, w * h)
+  if (extras) extras.sky = skyCopy
   // Stars and distant light, at varied magnitudes.
   const star = (x: number, y: number, brightness: number) => {
     const level = 1 + Math.round((brightness - 1) * stars)
@@ -83,6 +127,8 @@ export function landscape(
       }
     }
   }
+  if (extras) extras.cover = cover
+  clouding = true
   // Slivers of low cloud in the valley.
   for (let i = 0; i < 30; i++) {
     const x = rand() * w,
@@ -96,6 +142,8 @@ export function landscape(
       }
     }
   }
+  clouding = false
+  covering = true
 
   function pine(x: number, y: number, size: number, c: number, light: number) {
     const wide = size * (0.145 + rand() * 0.115)
@@ -113,6 +161,90 @@ export function landscape(
           if (rand() < 0.85) dot(tx + j, ty + drop, c)
           if (j < reach * 0.85) bar(tx - j, ty + drop + 1, j * 2 + 1, c)
         }
+      }
+    }
+  }
+  /** Buildings from the architecture registers, standing on whatever is below. */
+  let built = false
+  function city() {
+    built = true
+    const [form, height, width, spread] = Array.from(arch)
+    if (!height) return
+    const wave = form & 3,
+      share = ((form >> 2) & 7) / 7,
+      tiers = (form >> 5) & 3,
+      finials = form & 128
+    const density = spread & 15,
+      clusters = (spread >> 4) & 3,
+      layers = 1 + (spread >> 6)
+    const r = random(977 + seed * 31 + form * 7 + spread)
+    const H = h * 0.22 * (height / 64) * elevation * rough
+    // Ground is the first covered cell in each column, or the waterline.
+    const ground = new Int32Array(w)
+    for (let x = 0; x < w; x++) {
+      let y = 0
+      while (y < edge && !cover[y * w + x]) y++
+      ground[x] = y
+    }
+    const c1 = clusters === 2 ? 0.3 + field(seed * 3) * 0.12 : 0.5 + field(seed * 3) * 0.3
+    const c2 = 0.74 + field(seed * 5) * 0.12
+    const envelope = (u: number) =>
+      clusters === 0
+        ? 1
+        : clusters === 1
+          ? Math.exp(-(((u - c1) / 0.16) ** 2))
+          : clusters === 2
+            ? Math.max(Math.exp(-(((u - c1) / 0.08) ** 2)), Math.exp(-(((u - c2) / 0.08) ** 2)))
+            : r() < 0.3
+              ? 1
+              : 0
+    const roof = (u: number) => {
+      const d = Math.abs(2 * u - 1)
+      // Spires are drawn with concave flanks, like a needle on a keep.
+      return wave === 0 ? 1 : wave === 1 ? Math.sqrt(Math.max(0, 1 - d * d)) : wave === 2 ? (1 - d) ** 1.4 : u
+    }
+    for (let layer = 0; layer < layers; layer++) {
+      const c = Math.max(1, (world === 2 ? 7 : 6) - layer * 2)
+      for (let x = Math.floor(r() * 4); x < w; ) {
+        const bw = Math.min(
+          w,
+          Math.max(2, Math.floor(((width / 64) * (3 + r() * (6 + layer * 3)) * stretch)) | 0),
+        )
+        const env = envelope((x + bw / 2) / w)
+        const bh = H * env * (0.28 + 0.72 * r() ** 2) * (1 - layer * 0.21)
+        const gap = Math.floor(r() * 3 + (15 - density) * r() * 2.5)
+        if (env < 0.15 || bh < 2 || r() * 15 > density + 2) {
+          x += bw + gap
+          continue
+        }
+        let base = 0
+        for (let i = 0; i < bw; i++) base = Math.max(base, ground[Math.min(w - 1, x + i)])
+        const body = bh * (1 - share),
+          cap = bh * share
+        const tops: number[] = []
+        for (let i = 0; i < bw; i++) {
+          const u = (i + 0.5) / bw
+          const step = tiers ? 1 - (Math.floor(Math.abs(2 * u - 1) * (tiers + 1)) / (tiers + 1)) * 0.6 : 1
+          const top = Math.round(base - body * step - cap * roof(u))
+          tops.push(top)
+          for (let y = top; y < base; y++) dot(x + i, y, i === 0 ? c + 1 : c)
+          if (wave === 0 && r() > 0.3 && share === 0) dot(x + i, top, Math.min(11, c + 3))
+          // Windows in rows of three cells, on the body below the roof.
+          if (i > 0 && i < bw - 1 && i % 2 === 0)
+            for (let y = base - 2; y > top + 1 && y > base - body * step; y -= 3)
+              if (r() > 0.59) {
+                const lit = r() < 0.5 ? 12 : 9
+                dot(x + i, y, lit)
+                if (x + i < w) sites?.push(x + i, y, c, lit)
+              }
+        }
+        if (finials && r() < 0.5) {
+          const mid = Math.floor(bw / 2)
+          const tip = tops[mid] - Math.max(3, Math.round(bh * 0.18))
+          for (let y = tip; y < tops[mid]; y++) dot(x + mid, y, c)
+          dot(x + mid, tip, 9)
+        }
+        x += bw + gap
       }
     }
   }
@@ -223,36 +355,11 @@ export function landscape(
     }
     if (!(flags & 128)) {
       // Keep the dry foreground continuous across the nominal waterline.
+      city()
       return
     }
   }
-  if (world === 2) {
-    for (let layer = 0; layer < 4; layer++) {
-      for (let x = 0; x < w;) {
-        const width = Math.min(w, Math.max(2, Math.floor((3 + rand() * (6 + layer * 3)) * stretch)))
-        const top =
-          edge -
-          Math.floor(
-            h * Math.min(0.97, (0.06 + rand() ** 2 * 0.156 * rough) * (1 - layer * 0.21) * elevation),
-          )
-        const c = 7 - layer * 2
-        if (rand() > 0.48) {
-          const tip = top - 4 - Math.floor(rand() * h * 0.045)
-          for (let y = tip; y < top; y++) dot(x + 2, y, c)
-          dot(x + 2, tip, 9)
-        }
-        for (let y = top; y < edge; y++) {
-          bar(x, y, width, c)
-          dot(x, y, c + 1)
-          if ((y - top) % 3 === 1)
-            for (let j = 2; j < width - 1; j += 2)
-              if (rand() > 0.59) dot(x + j, y, rand() < 0.5 ? 12 : 9)
-        }
-        if (rand() > 0.7) bar(x, top, width, 10)
-        x += width + Math.floor(rand() * 3)
-      }
-    }
-  }
+  if (world === 2) city()
   if (world === 2) {
     // A stepped waterfront tower makes extreme width settings easy to see.
     const center = Math.floor(w * (0.56 + field(seed * 13) * 0.37))
@@ -275,7 +382,12 @@ export function landscape(
       if (y === tip || y === tip + Math.ceil(high * 0.18)) bar(center - half, y, half * 2, 12)
       else if (y % 3 === 0)
         for (let k = 1; k < half * 2 - 1; k += 3)
-          if (rand() > 0.25) bar(center - half + k, y, 2, rand() > 0.75 ? 12 : 6)
+          if (rand() > 0.25) {
+            const lit = rand() > 0.75 ? 12 : 6
+            bar(center - half + k, y, 2, lit)
+            for (let j = 0; j < 2; j++)
+              if (center - half + k + j >= 0 && center - half + k + j < w) sites?.push(center - half + k + j, y, 2, lit)
+          }
     }
   }
   if (world === 3) {
@@ -299,6 +411,7 @@ export function landscape(
       )
     }
   }
+  if (!built) city()
   if (flags & 128) {
     // Still water, with narrow broken bands of reflected light.
     for (let y = edge; y < h; y++) {

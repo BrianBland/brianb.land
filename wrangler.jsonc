@@ -1,0 +1,16 @@
+// Cloudflare Workers static assets: dist/ is the whole site, with no Worker
+// code. `npm run deploy` builds and uploads it.
+{
+  "name": "brianb-land",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    // Unknown paths get 404.html, which boots the machine; the firmware shows
+    // home with the stray path on the address line.
+    "not_found_handling": "404-page",
+    // Serve /about from about/index.html without redirecting to /about/.
+    "html_handling": "drop-trailing-slash"
+  },
+  // Attach the domain once its zone is on this Cloudflare account:
+  "routes": [{ "pattern": "brianb.land", "custom_domain": true }]
+}

@@ -21,8 +21,7 @@ body {
   user-select: none;
 }
 main,
-canvas,
-#glass {
+canvas {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -39,35 +38,6 @@ main {
   outline: none;
   cursor: crosshair;
 }
-#screen:focus-visible {
-  outline: 2px solid var(--green);
-  outline-offset: -6px;
-}
-#glass {
-  pointer-events: none;
-  background:
-    repeating-linear-gradient(0deg, transparent 0px 2px, #020a1340 2px 3px),
-    repeating-linear-gradient(90deg, #ff000008 0 1px, #00ff0007 1px 2px, #0000ff09 2px 3px);
-  opacity: 0.65;
-}
-#glass[data-layout='0'],
-#glass[data-layout='2'] {
-  background:
-    radial-gradient(circle at 0.8px 0.8px, var(--upper-emitter, #ff523d10) 0.5px, transparent 1px) 0 0 /
-      4px 4px,
-    radial-gradient(circle at 3px 0.8px, #34ff830e 0.5px, transparent 1px) 0 0 / 4px 4px,
-    radial-gradient(circle at 2px 2.7px, var(--lower-emitter, #3766ff10) 0.65px, transparent 1px) 0 0 /
-      4px 4px,
-    repeating-linear-gradient(0deg, transparent 0px 3px, #020a1338 3px 4px);
-}
-#glass[data-layout='2'] {
-  --upper-emitter: #3766ff10;
-  --lower-emitter: #ff523d10;
-}
-#glass[data-layout='3'] {
-  transform: scaleX(-1);
-}
-header,
 footer {
   position: absolute;
   display: flex;
@@ -76,10 +46,6 @@ footer {
   left: var(--pad);
   right: var(--pad);
   pointer-events: none;
-}
-header {
-  justify-content: flex-end;
-  top: calc(env(safe-area-inset-top) + var(--pad) * 0.76);
 }
 footer {
   bottom: calc(env(safe-area-inset-bottom) + var(--pad) * 0.6);
@@ -120,9 +86,6 @@ button svg {
   stroke: currentColor;
   stroke-width: 1.8;
 }
-header a {
-  font-size: 14px;
-}
 footer {
   color: #cce9e2;
   font-size: 13px;
@@ -134,46 +97,20 @@ footer {
   :root {
     --pad: 20px;
   }
-  header {
-    top: calc(env(safe-area-inset-top) + 24px);
-  }
   footer {
     bottom: calc(env(safe-area-inset-bottom) + 15px);
     font-size: 12px;
-  }
-  header a {
-    font-size: 13px;
-    gap: 6px;
   }
 }
 @media (max-height: 500px) {
   :root {
     --pad: 16px;
   }
-  header {
-    top: 10px;
-  }
   footer {
     bottom: 5px;
   }
 }
 
-nav {
-  display: flex;
-  gap: clamp(18px, 2.2vw, 36px);
-}
-@media (max-width: 400px) {
-  nav {
-    gap: 13px;
-  }
-  header a {
-    gap: 3px;
-    font-size: 12px;
-  }
-  header a svg {
-    width: 13px;
-  }
-}
 @media (max-width: 355px) {
   :root {
     --pad: 13px;
@@ -207,7 +144,6 @@ main:has(.inspect) #board {
   width: 28px;
   filter: drop-shadow(0 0 6px #54ffb948);
 }
-header,
 footer {
   z-index: 1;
 }
@@ -240,4 +176,72 @@ a {
   pointer-events: auto;
   touch-action: none;
   -webkit-touch-callout: none;
+}
+
+/* The page as plain HTML, for screen readers and keyboard users. It stays
+   offscreen until something inside it takes focus. */
+#text {
+  position: absolute;
+  z-index: 2;
+  left: var(--pad);
+  top: calc(env(safe-area-inset-top) + var(--pad));
+  max-width: min(36rem, calc(100% - 2 * var(--pad)));
+  padding: 16px 20px;
+  background: #04090ef0;
+  border: 1px solid #1d3b3f;
+  user-select: text;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+#text:focus-within {
+  clip-path: none;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  white-space: normal;
+}
+#text h1 {
+  font-size: 14px;
+  margin: 0 0 12px;
+  color: var(--green);
+}
+#text p {
+  margin: 0 0 12px;
+  line-height: 1.5;
+}
+#text a {
+  display: inline;
+  padding: 0;
+  color: var(--green);
+  text-decoration: underline;
+}
+#text a:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+#address {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  border: 0;
+  padding: 0;
+  font-size: 16px;
+  pointer-events: none;
+}
+
+/* Controls that live on the LCD. Their buttons appear only for keyboard focus. */
+footer .offscreen:not(:focus-visible) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

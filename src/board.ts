@@ -2,6 +2,7 @@ import { Machine, M, hex } from './machine.ts'
 import { random } from './landscape.ts'
 import { component, diaphragm, timingFace } from './components.ts'
 import { canvas, Display } from './display.ts'
+import { chips, chipX, CHIP_W, GRID, TARGET, rows } from './memory.ts'
 
 import { Timing } from './timing.ts'
 import { Feedback } from './feedback.ts'
@@ -33,6 +34,13 @@ export class Board {
   ctx: CanvasRenderingContext2D
   focus = -1
   frozen = false
+  /** The LED a touch just flipped, lit for a moment: chip, row and column. */
+  touched: { chip: number; row: number; col: number; until: number } | null = null
+  /** CSS size of the board, the space every part and trace is laid out in. */
+  w = 1
+  h = 1
+  /** Device pixels per CSS pixel, so traces and labels stay sharp. */
+  dpr = 1
   constructor(machine: Machine, ctx: CanvasRenderingContext2D, display: Display) {
     this.display = display
     this.monitor.width = 480
@@ -42,10 +50,14 @@ export class Board {
     this.feedback = new Feedback(machine)
   }
 
-  layout(w: number, h: number, safeTop = 0, safeBottom = 0) {
-    this.background.width = w
-    this.background.height = h
+  layout(w: number, h: number, safeTop = 0, safeBottom = 0, dpr = 1) {
+    this.w = w
+    this.h = h
+    this.dpr = dpr
+    this.ctx.canvas.width = this.background.width = Math.round(w * dpr)
+    this.ctx.canvas.height = this.background.height = Math.round(h * dpr)
     const ctx = this.background.getContext('2d')!
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     const rand = random(641)
     const portrait = w / h < 0.94
     const unit = portrait ? Math.min(w * 0.66, h * 0.305, 294) : Math.min(w * 0.233, h * 0.45, 368)
@@ -178,21 +190,24 @@ export class Board {
       }
       ctx.restore()
     }
+    const memory = chips.map((_, i) => ({
+      x: ram.x + ram.w * ((chipX(i) + CHIP_W / 2) / 400 - 0.5),
+      y: ram.y + ram.h * ((TARGET.top + TARGET.h / 2) / 136 - 0.5),
+      w: (ram.w * TARGET.w) / 400,
+      h: (ram.h * TARGET.h) / 136,
+      name: ['Scene', 'Palette', 'Text', 'RAM', 'RTC'][i],
+    }))
     this.targets = [
       cpu,
-      ...['Scene', 'Palette', 'Text', 'RAM'].map((name, i) => ({
-        x: ram.x + ram.w * ((59 + i * 94) / 400 - 0.5),
-        y: ram.y - ram.h * 0.04,
-        w: ram.w * 0.231,
-        h: ram.h * 0.74,
-        name,
-      })),
+      ...memory.slice(0, 4),
       screen,
       feedback,
       audio,
       speaker,
       crystal,
       regulator,
+      // Added last so the other parts keep their numbers.
+      memory[4],
     ]
     const s = unit * 0.033
     for (let i = -16; i <= 16; i++) {
@@ -395,13 +410,15 @@ export class Board {
     const ctx = this.ctx,
       m = this.machine,
       r = m.ram
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.drawImage(this.background, 0, 0)
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0)
     let peak = 0
     for (const sample of this.waveform) peak = Math.max(peak, Math.abs(sample - 128))
     this.excursion = Math.max(this.excursion * 0.76, Math.min(1, peak / 28))
     ctx.save()
     ctx.beginPath()
-    ctx.rect(0, 0, ctx.canvas.width, ctx.canvas.height)
+    ctx.rect(0, 0, this.w, this.h)
     for (const p of this.parts) ctx.rect(p.x - p.w / 2, p.y - p.h / 2, p.w, p.h)
     ctx.clip('evenodd')
     for (const { path, bit } of this.traces) {
@@ -470,17 +487,18 @@ export class Board {
         ctx.fillRect(283, 26, 10, 4)
       } else if (index === 1) {
         ctx.scale(w / 400, h / 136)
-        for (let i = 0; i < 256; i++) {
-          const x = 29 + Math.floor(i / 64) * 94 + (i % 8) * 7.75,
-            y = 54 + Math.floor((i % 64) / 8) * 4.4
-          const bank = Math.floor(i / 64)
-          const base = [M.world, M.palette, M.terminal, M.video][bank]
-          const value =
-            bank === 3 ? r[M.video + i * 41 + r[M.ticks]] : r[base + ((i % 64) >> 3)] & (1 << (i % 8))
-          const active =
-            bank === 3 ? i - 192 === (m.lastRead >> 8) % 64 : base + ((i % 64) >> 3) === m.lastWrite
-          ctx.fillStyle = active ? gold : value ? '#a9793e' : '#393429'
-          ctx.fillRect(x, y, 5.9, 2.9)
+        const lit = this.touched && this.touched.until > now ? this.touched : null
+        for (let chip = 0; chip < chips.length; chip++) {
+          const bytes = rows(chip)
+          for (let row = 0; row < 8; row++) {
+            const value = r[bytes[row]]
+            const active = bytes[row] === m.lastWrite
+            for (let col = 0; col < 8; col++) {
+              const touched = lit && lit.chip === chip && lit.row === row && lit.col === col
+              ctx.fillStyle = touched ? mint : active ? gold : value & (128 >> col) ? '#a9793e' : '#393429'
+              ctx.fillRect(chipX(chip) + GRID.x + col * GRID.dx, GRID.y + row * GRID.dy, GRID.w, GRID.h)
+            }
+          }
         }
       } else if (index >= 6) {
         timingFace(ctx, w, h, index === 7, this.timing.voltage, this.timing.speed, time)
@@ -553,7 +571,7 @@ export class Board {
 
   private inputProbe(r: Uint8Array) {
     const ctx = this.ctx,
-      { width: w, height: h } = ctx.canvas
+      { w, h } = this
     const x = (r[M.pointerX] / 255) * w,
       y = (r[M.pointerY] / 255) * h
     const pressure = r[M.pressure] / 255

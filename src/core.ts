@@ -1,6 +1,9 @@
 // BB-32E integer core. Register file and PC are exposed on the debugger bus.
 export const PC = 0x5c,
-  ENTRY = 0x100
+  ENTRY = 0x100,
+  /** Flash is mapped above the 64 KiB of RAM. It executes in place and ignores writes. */
+  ROM = 0x10000,
+  ROM_SIZE = 0x10000
 export const regNames = [
   'zero',
   'ra',
@@ -42,8 +45,12 @@ function unpack(word: number) {
 export class Core {
   ram = new Uint8Array(65536)
   bus = new DataView(this.ram.buffer)
+  rom = new Uint8Array(ROM_SIZE)
+  flash = new DataView(this.rom.buffer)
   cycles = 0
-  history = new Uint16Array(32)
+  history = new Uint32Array(32)
+  /** Instructions per scan slice. ECALL ends a slice early. */
+  budget = 4096
   lastWrite = 0
   lastRead = 0
   waiting = false
@@ -69,11 +76,27 @@ export class Core {
   }
   frame() {
     this.waiting = false
-    for (let i = 0; i < 256 && !this.waiting && !this.fault; i++) this.step()
+    for (let i = 0; i < this.budget && !this.waiting && !this.fault; i++) this.step()
+  }
+  /** The view and offset that back an aligned access, or null for a bus error. */
+  private map(addr: number, count: number): [DataView, number] | null {
+    if (addr + count <= 0x10000) return [this.bus, addr]
+    if (addr >= ROM && addr + count <= ROM + ROM_SIZE) return [this.flash, addr - ROM]
+    return null
+  }
+  /** Instruction fetch from RAM or flash. */
+  fetch(pc: number) {
+    const at = pc % 4 ? null : this.map(pc, 4)
+    return at ? at[0].getInt32(at[1], true) : null
+  }
+  /** A debugger read of any mapped byte. */
+  peek(addr: number) {
+    const at = this.map(addr, 1)
+    return at ? at[0].getUint8(at[1]) : 0
   }
   decode(pc: number) {
-    if (pc > 65532) return 'trap'
-    const w = this.bus.getInt32(pc, true)
+    const w = this.fetch(pc)
+    if (w === null) return 'trap'
     const { op, d, f, s, t, i, offset, branch, jump } = unpack(w)
     const a = regNames[s],
       b = regNames[t],
@@ -122,8 +145,8 @@ export class Core {
       this.fault = 'Trap at $' + hex(pc, 4)
       this.waiting = true
     }
-    if (pc > 65532 || pc % 4) return trap()
-    const w = this.bus.getInt32(pc, true)
+    const w = this.fetch(pc)
+    if (w === null) return trap()
     const { op, d, f, s, t, i, offset, branch, jump } = unpack(w)
     const a = this.reg(s),
       b = this.reg(t)
@@ -138,20 +161,27 @@ export class Core {
         const load = op === 3
         const addr = (a + (load ? i : offset)) >>> 0
         const count = 1 << (f & 3)
-        if (!(load ? loads : stores)[f] || addr % count || addr + count > 65536) return trap()
+        if (!(load ? loads : stores)[f] || addr % count) return trap()
         if (load) {
-          this.lastRead = addr
+          const at = this.map(addr, count)
+          if (!at) return trap()
+          const [view, k] = at
+          if (addr < 0x10000) this.lastRead = addr
           result =
             f === 0
-              ? this.bus.getInt8(addr)
+              ? view.getInt8(k)
               : f === 1
-                ? this.bus.getInt16(addr, true)
+                ? view.getInt16(k, true)
                 : f === 2
-                  ? this.bus.getInt32(addr, true)
+                  ? view.getInt32(k, true)
                   : f === 4
-                    ? this.ram[addr]
-                    : this.bus.getUint16(addr, true)
-        } else for (let n = 0; n < count; n++) this.write(addr + n, b >>> (n * 8))
+                    ? view.getUint8(k)
+                    : view.getUint16(k, true)
+        } else {
+          // Flash is read only. A store there is a bus error.
+          if (addr + count > 0x10000) return trap()
+          for (let n = 0; n < count; n++) this.write(addr + n, b >>> (n * 8))
+        }
         break
       }
       case 19:
@@ -227,7 +257,7 @@ export class Core {
       if (d > 15) return trap()
       this.bus.setInt32(d * 4, result, true)
     }
-    this.history[this.cycles++ & 31] = pc
+    this.history[this.cycles++ & 31] = pc >>> 0
     this.pc = next
     this.fault = ''
   }

@@ -4,8 +4,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && node --experimental-strip-types scripts/prerender.ts",
+    "firmware": "firmware/build.sh",
     "preview": "vite preview",
+    "serve": "node scripts/serve.mjs",
+    "deploy": "npm run build && npx wrangler deploy",
     "test": "node --experimental-strip-types --test tests/*.test.ts",
     "standalone": "npm run build && node scripts/standalone.mjs"
   },

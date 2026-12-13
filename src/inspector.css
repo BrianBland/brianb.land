@@ -836,3 +836,122 @@ section:has(#music) .panel-head {
     letter-spacing: -0.05em;
   }
 }
+/* Console: the address line, the link table and the page store. */
+.line {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid #214147;
+  border-radius: 4px;
+  background: #02090f;
+  font-size: 15px;
+  white-space: pre;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#line {
+  color: var(--green);
+}
+#line i {
+  font-style: normal;
+  color: #02090f;
+  background: var(--green);
+}
+#target,
+.hint {
+  font-size: 12px;
+  color: #8eafad;
+}
+.entries {
+  display: grid;
+  gap: 3px;
+  max-height: 210px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.entries button {
+  display: grid;
+  grid-template-columns: 6.5ch 1fr auto;
+  gap: 10px;
+  min-height: 30px;
+  padding: 4px 10px;
+  text-align: left;
+  font-size: 13px;
+}
+.entries button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.entries small {
+  color: #7d9f9c;
+}
+.entries button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.entries .live {
+  color: var(--green);
+  border-color: #56dbac;
+  background: #10382d;
+}
+#linkTable button {
+  grid-template-columns: 5ch 1fr auto;
+}
+/* A CPU register: four rows of eight bits, most significant byte first. */
+.word {
+  display: grid;
+  grid-template-columns: 7ch repeat(8, minmax(0, 1fr));
+  gap: 4px;
+  margin-top: 10px;
+}
+.word[hidden] {
+  display: none;
+}
+.word button {
+  min-height: 30px;
+  padding: 3px 0;
+  transition: none;
+}
+.word .word-byte {
+  font-size: 12px;
+  color: #ffcd93;
+}
+.word [aria-pressed='true'] {
+  color: #021e1b;
+  background: #70e7bd;
+}
+.word b {
+  font-size: 14px;
+}
+.bits[hidden] {
+  display: none;
+}
+/* The firmware's C source, following the program counter. */
+#source {
+  margin: 0;
+  padding: 8px 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #7d9f9c;
+  white-space: pre;
+  overflow: hidden;
+  min-height: calc(11 * 1.5em);
+}
+#source b {
+  display: inline-block;
+  width: 100%;
+  font-weight: 500;
+  color: var(--green);
+  background: #10382d;
+}
+#sourceLabel {
+  text-transform: none;
+  letter-spacing: 0.04em;
+  color: inherit;
+  text-decoration: underline dotted #85bab3aa;
+  text-underline-offset: 3px;
+}
+#sourceLabel:hover {
+  color: var(--green);
+}

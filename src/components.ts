@@ -1,4 +1,5 @@
 import { random } from './landscape.ts'
+import { chips, chipX, CHIP_W } from './memory.ts'
 import type { Part } from './board.ts'
 type Surface = CanvasRenderingContext2D
 const metal = ['#736344', '#ffe6ac', '#a77d49', '#594023', '#ffc568']
@@ -158,19 +159,19 @@ function dimm(ctx: Surface, w: number, h: number) {
   ctx.fillStyle = '#c7e5c4'
   ctx.fillText('BL64  /  64 KiB', 20, 17)
   ctx.fillText('A1', 365, 17)
-  for (let i = 0; i < 4; i++) {
-    const x = 19 + i * 94
+  for (let i = 0; i < chips.length; i++) {
+    const x = chipX(i)
     ctx.fillStyle = '#9c986d'
-    for (let j = 0; j < 12; j++) ctx.fillRect(x + 6 + j * 6, 23, 3, 78)
-    plate(ctx, x, 28, 80, 68, 4, graphite, 2)
+    for (let j = 0; j < 10; j++) ctx.fillRect(x + 5 + j * 6.2, 23, 3, 78)
+    plate(ctx, x, 28, CHIP_W, 68, 4, graphite, 2)
     ctx.fillStyle = '#d7e5dd'
-    ctx.font = '600 14px "IBM Plex Mono",monospace'
-    ctx.fillText(['SCENE', 'RGB', 'TEXT', 'RAM'][i], x + 9, 47)
+    ctx.font = '600 13px "IBM Plex Mono",monospace'
+    ctx.fillText(chips[i], x + 7, 46)
     ctx.fillStyle = '#555f5e'
-    ctx.fillRect(x + 66, 38, 4, 4)
+    ctx.fillRect(x + 58, 37, 4, 4)
     for (let j = 0; j < 3; j++) {
       ctx.fillStyle = '#a9aca1'
-      ctx.fillRect(260 + i * 19, 7 + j * 3, 10, 2)
+      ctx.fillRect(250 + i * 19, 7 + j * 3, 10, 2)
     }
   }
 }
