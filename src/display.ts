@@ -273,6 +273,8 @@ export class Display {
 
   /** Scene time: it only moves while the CPU runs, so a halt freezes the panel. */
   time = 0
+  /** The CPU has stopped: hold the time of day where it was. */
+  halted = false
   private still = canvas()
   /**
    * Draw the panel into a frame of another shape. The text is laid out for
@@ -350,7 +352,8 @@ export class Display {
       this.sky = skyPath(this.horizon, 1)
       this.dirty = true
     }
-    const day = (this.day = daylight(ram))
+    // A halted CPU stops reading the RTC: the sun and stars hold where they were.
+    const day = (this.day = daylight(ram, this.halted && this.day ? this.day.hour : undefined))
     const key = gradeKey(day)
     if (key !== this.grade) {
       this.grade = key

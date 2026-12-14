@@ -171,8 +171,10 @@ function music() {
   machine.consoleRevision++
   ui()
 }
+/** The CPU is executing: not trapped, paused, stalled or browned out. */
+const cpu = () => !board.signals.stall && !inspector.paused && !machine.fault && !timing.brownout
 function shuffle() {
-  if (glass.mode !== 0) return
+  if (glass.mode !== 0 || !cpu()) return
   // The firmware rolls the new scene; a halted CPU won't.
   r[M.rotate] |= 1
 }
@@ -230,7 +232,9 @@ screen.addEventListener('pointerup', (e) => {
     terminal.click(col, row)
     terminal.pump(running())
   } else if (statusAt(x, y)) {
-    const action = statusAt(x, y)
+    // The status corner is the firmware's; a halted CPU doesn't answer it.
+    const action = cpu() ? statusAt(x, y) : undefined
+    if (!action) return
     if (action === 'music') music()
     else if (action === 'shuffle') shuffle()
     else timelapse()
@@ -339,9 +343,15 @@ function animate(ms: number) {
     if (contact.idle > 8) $('repair').click()
   }
   terminal.service()
+  // The RTC keeps counting on its own crystal; the screen only shows it
+  // while the CPU runs, and catches up when it resumes.
   clock.advance(r, wall)
-  display.clock = clock.text
-  display.minutes = clock.seconds / 60
+  const live = cpu()
+  display.halted = !live
+  if (live) {
+    display.clock = clock.text
+    display.minutes = clock.seconds / 60
+  }
   if (display.music !== synth.playing) {
     display.music = synth.playing
     machine.consoleRevision++
@@ -358,8 +368,7 @@ function animate(ms: number) {
   // The scene moves on CPU time. Hovering keeps the glass gently alive, so
   // only real contact holds the scene; the firmware decides when to change it
   // and waits for a picture of the old one to paint over.
-  const cpu = !board.signals.stall && !inspector.paused && !machine.fault
-  display.advance(cpu ? ticks : 0, still)
+  display.advance(live ? ticks : 0, still)
   r[M.rotate] = (r[M.rotate] & ~2) | (glass.engaged ? 2 : 0)
   if (r[M.rotate] & 0x80 && !display.brush.active) {
     display.snapshot(still)

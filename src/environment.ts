@@ -97,8 +97,11 @@ export type Daylight = {
   /** Caldera's fog is volcanic smoke: dark, not pale. */
   smoke: boolean
 }
-export function daylight(r: Uint8Array): Daylight {
-  const hour = (r[M.hour] % 24) + (r[M.minute] % 60) / 60 + (r[M.second] % 60) / 3600
+/** The sky for the RTC's time, or for the hour given. */
+export function daylight(
+  r: Uint8Array,
+  hour = (r[M.hour] % 24) + (r[M.minute] % 60) / 60 + (r[M.second] % 60) / 3600,
+): Daylight {
   const sun = Math.sin(((hour - 6) / 12) * Math.PI)
   return {
     hour,
