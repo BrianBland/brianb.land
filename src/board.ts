@@ -524,7 +524,7 @@ export class Board {
             this.monitor.width = mw
             this.monitor.height = mh
           }
-          this.display.draw(this.monitor.getContext('2d')!, time, time === 0, mw, mh)
+          this.display.draw(this.monitor.getContext('2d')!, this.display.time, still, mw, mh)
         }
         const inset = Math.max(6, w * 0.044)
         // The camera scans a tall board sideways into its 128 × 72 buffer.

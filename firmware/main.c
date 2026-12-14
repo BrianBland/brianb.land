@@ -657,6 +657,46 @@ static void icon_draw(void) {
   icon_cursor(1);
 }
 
+// ---------------------------------------------------------------- rotation
+
+static u16 scene_age;
+static u8 scene_asked;
+
+/** A different world, a fresh seed, and mountains a little off true. */
+static void reroll(void) {
+  u8 c = chance();
+  scene(((WORLD & 3) + 1 + ((c + (c << 1)) >> 8)) & 3);
+  SEED = chance();
+  c = chance();
+  HEIGHT = 57 + (((c << 4) - c) >> 8);
+  c = chance();
+  WIDTH = 53 + (((c << 4) + (c << 3)) >> 8);
+}
+
+/** Every AUTO seconds of frames, a new scene, after the display has looked. */
+static void rotate(void) {
+  u8 r = ROTATE;
+  if (scene_asked) {
+    if (!(r & R_PENDING)) {
+      scene_asked = 0;
+      scene_age = 0;
+      reroll();
+    }
+    return;
+  }
+  u8 auto_s = AUTO;
+  if (r & R_SHUFFLE) {
+    ROTATE = r & ~R_SHUFFLE;
+  } else if (!auto_s || GLASS) {
+    scene_age = 0;
+    return;
+  } else if ((r & R_HELD) || ++scene_age < (u16)((auto_s << 6) - (auto_s << 2))) {
+    return;
+  }
+  ROTATE |= R_PENDING;
+  scene_asked = 1;
+}
+
 /** The icon's cursor blinks with the LCD's. */
 static void icon(void) {
   if (BLINK == icon_blink) return;
@@ -683,6 +723,7 @@ int main(void) {
     if (dirty) render();
     typer();
     weather();
+    rotate();
     icon();
   }
 }

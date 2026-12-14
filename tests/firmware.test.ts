@@ -439,3 +439,37 @@ test('natural weather is seasonal and never thunders in the snow', () => {
   assert.ok(!spells('/alpine', 7, 12).has(1), 'but not in July')
   assert.ok(!spells('/dunes', 1, 12).has(1), 'and the desert never does')
 })
+
+test('the firmware rotates scenes, after the display has looked, and only while it runs', () => {
+  const m = boot()
+  m.ram[M.auto] = 0
+  run(m, 1)
+  m.ram[M.auto] = 2
+  const scene = () => [m.ram[M.world], m.ram[M.seed], m.ram[M.height], m.ram[M.width]].join()
+  const before = scene()
+  run(m, 110)
+  assert.equal(m.ram[M.rotate] & 0x80, 0)
+  run(m, 12)
+  // Two seconds of frames: it asks first, and waits for the display.
+  assert.equal(m.ram[M.rotate] & 0x80, 0x80)
+  run(m, 20)
+  assert.equal(scene(), before)
+  m.ram[M.rotate] &= ~0x80
+  run(m, 1)
+  const world = recipes.indexOf(m.ram[M.world])
+  assert.ok(world >= 0 && m.ram[M.world] !== Number(before.split(',')[0]))
+  assert.deepEqual([...m.ram.subarray(M.roof, M.roof + 4)], architecture[world])
+  assert.ok(m.ram[M.height] >= 57 && m.ram[M.height] < 72 && m.ram[M.width] >= 53 && m.ram[M.width] < 77)
+  // A hand on the glass holds it, and Hold means hold.
+  m.ram[M.rotate] = 2
+  run(m, 200)
+  assert.equal(m.ram[M.rotate], 2)
+  m.ram[M.rotate] = 0
+  m.ram[M.auto] = 0
+  run(m, 400)
+  assert.equal(m.ram[M.rotate], 0)
+  // Shuffle asks at once, Hold or not.
+  m.ram[M.rotate] = 1
+  run(m, 1)
+  assert.equal(m.ram[M.rotate], 0x80)
+})

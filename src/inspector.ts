@@ -565,7 +565,7 @@ export class Inspector {
     } else {
       this.display.draw(
         ctx,
-        this.board.timing.time,
+        this.display.time,
         matchMedia('(prefers-reduced-motion: reduce)').matches,
         w,
         h,

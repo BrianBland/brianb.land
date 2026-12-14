@@ -32,9 +32,19 @@ enum { SFX_THUNDER = 0x80, SFX_HORN = 0x40 }; // bits 5-0: thunder distance
 // Scenery
 #define ROOF BUF(0x40) // architecture: form, height, width, spread
 #define WORLD REG(0x50)
+#define SEED REG(0x51)
+#define AUTO REG(0x55)   // seconds between scenes; 0 holds the scene
+#define ROTATE REG(0x57) // scene handoff with the display, below
 #define HEIGHT REG(0x53)
 #define WIDTH REG(0x54)
 #define SKY REG(0x56)
+// ROTATE bits. The display sets SHUFFLE to ask for a new scene and HELD
+// while someone is touching the glass. The firmware raises PENDING before
+// it changes the scene and waits for the display to clear it, once the
+// display has a picture of the old scene to paint over.
+#define R_SHUFFLE 0x01
+#define R_HELD 0x02
+#define R_PENDING 0x80
 
 // Real-time clock and weather
 #define HOUR REG(0x2e8)

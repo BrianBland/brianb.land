@@ -15,6 +15,7 @@ export const M = {
   height: 0x53,
   width: 0x54,
   auto: 0x55,
+  rotate: 0x57,
   sky: 0x56,
   layout: 0x5b,
   string: 0x60,

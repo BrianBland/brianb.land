@@ -271,28 +271,24 @@ export class Display {
     this.starLayer.getContext('2d')!.putImageData(stars, 0, 0)
   }
 
-  reroll(time: number, still: boolean) {
-    if (!still) {
-      const photo = canvas()
-      photo.width = this.pixels.width
-      photo.height = this.pixels.height
-      this.draw(photo.getContext('2d')!, time, false, photo.width, photo.height, true)
-      this.brush.start(photo.width, photo.height, photo, this.machine.ram[M.seed])
-    }
-    this.machine.reroll()
-    this.age = 0
+  /** Scene time: it only moves while the CPU runs, so a halt freezes the panel. */
+  time = 0
+  /** Photograph the scene the firmware is about to replace, and paint over it. */
+  snapshot(still: boolean) {
+    if (still) return
+    const photo = canvas()
+    photo.width = this.pixels.width
+    photo.height = this.pixels.height
+    this.draw(photo.getContext('2d')!, this.time, false, photo.width, photo.height, true)
+    this.brush.start(photo.width, photo.height, photo, this.machine.ram[M.seed])
   }
-  advance(dt: number, time: number, still: boolean, busy: boolean) {
+  advance(dt: number, still: boolean) {
+    this.time += dt
     if (!this.painted) {
       this.painted = true
       if (!still) this.brush.start(this.pixels.width, this.pixels.height)
     } else this.brush.elapsed += dt
     if (still) this.brush.elapsed = this.brush.duration
-    if (this.machine.ram[M.mode] || !this.machine.ram[M.auto]) this.age = 0
-    else if (!busy) {
-      this.age += dt
-      if (this.age >= this.machine.ram[M.auto] && !this.brush.active) this.reroll(time, still)
-    }
   }
 
   draw(

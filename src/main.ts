@@ -17,6 +17,8 @@ import { Ambience } from './ambience.ts'
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 const machine = new Machine(),
   r = machine.ram
+// Seed the firmware's dice, so each visit rolls its own scenes and weather.
+machine.bus.setUint32(M.entropy, crypto.getRandomValues(new Uint32Array(1))[0] | 1, true)
 const boardEl = $<HTMLCanvasElement>('board'),
   screen = $<HTMLCanvasElement>('screen')
 const favicon = new Favicon(machine)
@@ -171,7 +173,8 @@ function music() {
 }
 function shuffle() {
   if (glass.mode !== 0) return
-  display.reroll(timing.time, motion.matches)
+  // The firmware rolls the new scene; a halted CPU won't.
+  r[M.rotate] |= 1
 }
 /** Real time, then 6, 30 and 120 minutes a second, then real time again from wherever it got to. */
 function timelapse() {
@@ -352,8 +355,16 @@ function animate(ms: number) {
   // The tab dims with the LCD when the regulator sags.
   favicon.update(time, display.palette, display.day, 0.26 + timing.voltage * 0.74)
   glass.update(dt, time, still)
-  // Hovering keeps the glass gently alive, so only real contact holds the scene.
-  display.advance(ticks, timing.time, still, glass.engaged)
+  // The scene moves on CPU time. Hovering keeps the glass gently alive, so
+  // only real contact holds the scene; the firmware decides when to change it
+  // and waits for a picture of the old one to paint over.
+  const cpu = !board.signals.stall && !inspector.paused && !machine.fault
+  display.advance(cpu ? ticks : 0, still)
+  r[M.rotate] = (r[M.rotate] & ~2) | (glass.engaged ? 2 : 0)
+  if (r[M.rotate] & 0x80 && !display.brush.active) {
+    display.snapshot(still)
+    r[M.rotate] &= ~0x80
+  }
   // Redraw at once when the console changes, so text and links track input.
   const typed = machine.consoleRevision !== consoleSeen
   consoleSeen = machine.consoleRevision
@@ -370,7 +381,7 @@ function animate(ms: number) {
       synth.meter(board.levels, board.waveform)
       board.draw(time, still)
     }
-    if (mode !== 2) glass.draw(display.render(timing.time, still), time, still)
+    if (mode !== 2) glass.draw(display.render(display.time, still), time, still)
     else inspector.update()
   }
   requestAnimationFrame(animate)
