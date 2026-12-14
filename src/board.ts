@@ -41,6 +41,8 @@ export class Board {
   h = 1
   /** Device pixels per CSS pixel, so traces and labels stay sharp. */
   dpr = 1
+  /** Laid out tall: the buffer modules and their previews stand on end. */
+  portrait = false
   constructor(machine: Machine, ctx: CanvasRenderingContext2D, display: Display) {
     this.display = display
     this.monitor.width = 480
@@ -59,7 +61,7 @@ export class Board {
     const ctx = this.background.getContext('2d')!
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     const rand = random(641)
-    const portrait = w / h < 0.94
+    const portrait = (this.portrait = w / h < 0.94)
     const unit = portrait ? Math.min(w * 0.66, h * 0.305, 294) : Math.min(w * 0.233, h * 0.45, 368)
     const part = (x: number, y: number, a: number, b: number, name: string) => ({
       x: w * x,
@@ -73,8 +75,9 @@ export class Board {
       ? [
           part(0.432, 0.276, 0.82, 0.82, 'BB-32E'),
           part(0.5, 0.527, 1.24, 0.416, 'memory'),
-          part(0.5 - separation / w, 0.745, 0.624, 0.425, 'Scene buffer'),
-          part(0.5 + separation / w, 0.745, 0.624, 0.425, 'Board buffer'),
+          // The landscape modules turned on end, hanging from the same top edge.
+          part(0.5 - separation / w, 0.745 + (0.1875 * unit) / h, 0.52, 0.8, 'Scene buffer'),
+          part(0.5 + separation / w, 0.745 + (0.1875 * unit) / h, 0.52, 0.8, 'Board buffer'),
           part(0.838, 0.276, 0.203, 0.39, 'Sound'),
         ]
       : [
@@ -514,16 +517,33 @@ export class Board {
           ctx.fillRect(w * (0.16 + i * 0.078), h * (0.38 - v / 2), w * 0.043, h * v)
         }
       } else {
-        if (index === 2) this.display.draw(this.monitor.getContext('2d')!, time, time === 0, 480, 260)
         const image = index === 2 ? this.monitor : this.mirror
+        if (index === 2) {
+          const [mw, mh] = this.portrait ? [260, 480] : [480, 260]
+          if (this.monitor.width !== mw) {
+            this.monitor.width = mw
+            this.monitor.height = mh
+          }
+          this.display.draw(this.monitor.getContext('2d')!, time, time === 0, mw, mh)
+        }
         const inset = Math.max(6, w * 0.044)
+        // The camera scans a tall board sideways into its 128 × 72 buffer.
+        const turned = index === 3 && this.portrait
+        let iw = w - inset * 2,
+          ih = h - inset * 2 - 12
+        ctx.save()
+        ctx.translate(inset + iw / 2, inset + ih / 2)
+        if (turned) {
+          ctx.rotate(Math.PI / 2)
+          ;[iw, ih] = [ih, iw]
+        }
+        ctx.translate(-iw / 2, -ih / 2)
         ctx.imageSmoothingEnabled = false
-        ctx.drawImage(image, inset, inset, w - inset * 2, h - inset * 2 - 12)
+        ctx.drawImage(image, 0, 0, iw, ih)
         const glitch = index === 2 ? this.signals.lights[5] : this.feedback.strength
         if (glitch > 0 && !still) {
-          ctx.save()
           ctx.beginPath()
-          ctx.rect(inset, inset, w - inset * 2, h - inset * 2 - 12)
+          ctx.rect(0, 0, iw, ih)
           ctx.clip()
           for (let j = 0; j < 6; j++) {
             const y = (time * 3.2 + j * 0.17) % 0.87
@@ -534,14 +554,14 @@ export class Board {
               y * image.height,
               image.width,
               image.height * 0.09,
-              inset + Math.sin(j * 47 + time * 66) * w * 0.093 * glitch,
-              inset + y * (h - inset * 2 - 12),
-              w - inset * 2,
-              (h - inset * 2 - 12) * 0.09,
+              Math.sin(j * 47 + time * 66) * iw * 0.093 * glitch,
+              y * ih,
+              iw,
+              ih * 0.09,
             )
           }
-          ctx.restore()
         }
+        ctx.restore()
         ctx.fillStyle = '#01081744'
         for (let y = inset; y < h - inset - 12; y += 3) ctx.fillRect(inset, y, w - inset * 2, 1)
         ctx.font = '500 ' + Math.max(9, Math.min(11, w * 0.065)) + 'px' + fonts

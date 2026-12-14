@@ -531,7 +531,8 @@ export class Inspector {
     const x = Math.min(0.99999, Math.max(0, (e.clientX - box.left) / box.width))
     const y = Math.min(0.99999, Math.max(0, (e.clientY - box.top) / box.height))
     if (this.mirror) {
-      this.select(M.mirror + Math.floor(y * 72) * 128 + Math.floor(x * 128))
+      const [u, v] = this.board.portrait ? [y, 1 - x] : [x, y]
+      this.select(M.mirror + Math.floor(Math.min(v, 0.99999) * 72) * 128 + Math.floor(u * 128))
       return
     }
     const { width, height } = this.display.pixels
@@ -546,12 +547,9 @@ export class Inspector {
         ? '128 × 72 · RGB332'
         : this.display.pixels.width + ' × ' + this.display.pixels.height + ' · Indexed',
     )
-    // Match the source's shape: a phone's panel is portrait.
-    const [sw, sh] = this.mirror ? [128, 72] : [this.display.pixels.width, this.display.pixels.height]
-    const k = 640 / Math.max(sw, sh),
-      w = Math.round(sw * k),
-      h = Math.round(sh * k)
-    if (ctx.canvas.width !== w || ctx.canvas.height !== h) {
+    // The same frame as the board's buffer modules, on end when they are.
+    const [w, h] = this.board.portrait ? [344, 640] : [640, 344]
+    if (ctx.canvas.width !== w) {
       ctx.canvas.width = w
       ctx.canvas.height = h
       ctx.canvas.classList.toggle('tall', h > w)
@@ -559,7 +557,11 @@ export class Inspector {
     if (this.mirror) {
       ctx.resetTransform()
       ctx.imageSmoothingEnabled = false
-      ctx.drawImage(this.board.mirror, 0, 0, w, h)
+      if (this.board.portrait) {
+        ctx.translate(w, 0)
+        ctx.rotate(Math.PI / 2)
+      }
+      ctx.drawImage(this.board.mirror, 0, 0, Math.max(w, h), Math.min(w, h))
     } else {
       this.display.draw(
         ctx,
