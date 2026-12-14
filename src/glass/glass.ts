@@ -1,7 +1,7 @@
 import { Machine, M, COLS, ROWS } from '../machine.ts'
 import { random } from '../landscape.ts'
 import { Membrane } from './membrane.ts'
-import { bleed, fracture, type Fracture } from './cracks.ts'
+import { bleed, fracture, type Fracture, type Point } from './cracks.ts'
 import { Compositor, type Stuck } from './compositor.ts'
 
 const clamp = (n: number) => Math.max(0, Math.min(1, n))
@@ -78,6 +78,21 @@ export class Glass {
     this.x *= geometry.width / old.width
     this.y *= geometry.height / old.height
     this.geometry = geometry
+    // Glass doesn't stretch. Each break stays where it struck, as a share of
+    // the panel, and keeps its shape in CSS pixels around that point.
+    const sx = old.width / geometry.width,
+      sy = old.height / geometry.height
+    if (old.width > 0 && old.height > 0 && (sx !== 1 || sy !== 1))
+      for (const f of this.fractures) {
+        const keep = ([px, py]: Point): Point => [f.x + (px - f.x) * sx, f.y + (py - f.y) * sy]
+        for (const c of f.cracks) c.points = c.points.map(keep)
+        for (const s of f.shards) s.points = s.points.map(keep)
+      }
+    // Severed drivers stay with the breaks that cut them.
+    for (const line of this.stuck) {
+      const [before, after] = line.axis ? [old.rows, geometry.rows] : [old.cols, geometry.cols]
+      if (before > 1) line.index = Math.floor(((line.index + 0.5) * after) / before)
+    }
     const { width, height, dpr, cols, rows } = geometry
     this.compositor.resize(Math.round(width * dpr), Math.round(height * dpr))
     this.membrane.resize(Math.ceil(cols / MEMBRANE_CELL), Math.ceil(rows / MEMBRANE_CELL))
