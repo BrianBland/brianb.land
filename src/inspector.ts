@@ -563,13 +563,7 @@ export class Inspector {
       }
       ctx.drawImage(this.board.mirror, 0, 0, Math.max(w, h), Math.min(w, h))
     } else {
-      this.display.draw(
-        ctx,
-        this.display.time,
-        matchMedia('(prefers-reduced-motion: reduce)').matches,
-        w,
-        h,
-      )
+      this.display.preview(ctx, w, h, matchMedia('(prefers-reduced-motion: reduce)').matches)
     }
   }
   update() {

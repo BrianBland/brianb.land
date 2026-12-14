@@ -273,6 +273,25 @@ export class Display {
 
   /** Scene time: it only moves while the CPU runs, so a halt freezes the panel. */
   time = 0
+  private still = canvas()
+  /**
+   * Draw the panel into a frame of another shape. The text is laid out for
+   * the panel's own proportions, so render at those, then stretch the picture.
+   */
+  preview(ctx: CanvasRenderingContext2D, w: number, h: number, still: boolean) {
+    const { width: pw, height: ph } = this.pixels
+    const k = Math.max(1, Math.round(Math.max(w, h) / Math.max(pw, ph)))
+    if (this.still.width !== pw * k || this.still.height !== ph * k) {
+      this.still.width = pw * k
+      this.still.height = ph * k
+    }
+    this.draw(this.still.getContext('2d')!, this.time, still, pw * k, ph * k)
+    ctx.save()
+    ctx.resetTransform()
+    ctx.imageSmoothingEnabled = true
+    ctx.drawImage(this.still, 0, 0, w, h)
+    ctx.restore()
+  }
   /** Photograph the scene the firmware is about to replace, and paint over it. */
   snapshot(still: boolean) {
     if (still) return
