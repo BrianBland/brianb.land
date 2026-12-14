@@ -173,10 +173,11 @@ function shuffle() {
   if (glass.mode !== 0) return
   display.reroll(timing.time, motion.matches)
 }
-/** Real time, then six hours a minute, then a day every 48 seconds, then real time again from wherever it got to. */
+/** Real time, then 6, 30 and 120 minutes a second, then real time again from wherever it got to. */
 function timelapse() {
   const rate = r[M.timelapse]
-  r[M.timelapse] = rate < Lapse.fast ? Lapse.fast : rate < Lapse.faster ? Lapse.faster : Lapse.real
+  r[M.timelapse] =
+    rate < Lapse.fast ? Lapse.fast : rate < Lapse.faster ? Lapse.faster : rate < Lapse.fastest ? Lapse.fastest : Lapse.real
   machine.consoleRevision++
 }
 function overPrompt(x: number, y: number) {

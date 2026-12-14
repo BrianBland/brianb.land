@@ -34,7 +34,7 @@ Page text lives in `src/content/pages.ts`. The build packs it into the flash pag
 - Hold a chip on the board to open its inspector. You can edit registers, step the CPU and watch the C source follow the program counter.
 - Tap an LED on a memory chip to flip that bit. The RAM chip holds the firmware's own variables.
 - Short the crystal or the voltage regulator and watch the clock, the sound and the screen suffer.
-- Click the clock for a timelapse (`>` and `>>`). The favicon is a framebuffer in RAM too.
+- Click the clock for a timelapse (`>`, `>>`, `>>>`). The favicon is a framebuffer in RAM too.
 
 Edits last until you reboot or reload.
 

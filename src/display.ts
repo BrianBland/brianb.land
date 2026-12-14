@@ -639,7 +639,7 @@ export class Display {
       // chevron, and a faster one two.
       const rate = r[M.timelapse]
       const fast = rate > 1
-      const chevrons = rate >= Lapse.faster ? ' >>' : fast ? ' >' : ''
+      const chevrons = rate >= Lapse.fastest ? ' >>>' : rate >= Lapse.faster ? ' >>' : fast ? ' >' : ''
       const items: [string, 'music' | 'shuffle' | 'clock', string][] = [
         [String.fromCharCode(NOTE), 'music', ink[this.music ? 13 : 5]],
         [String.fromCharCode(DIE), 'shuffle', ink[r[M.auto] ? 11 : 6]],
