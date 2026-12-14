@@ -234,7 +234,8 @@ test('easter eggs run commands from ROM, and /ls lists every path in flash', () 
   const m = boot('/storm')
   const r = m.ram
   assert.equal(r[M.rainTarget], 235)
-  assert.equal(r[M.weather], 3)
+  // A storm with lightning, held where the command put it.
+  assert.equal(r[M.weather] & 7, 6)
   // The firmware's scene presets match the host's defaults for each world.
   // Commands live in directories, and answer at their short names too.
   for (const [i, world] of ['/scenes/alpine', '/dunes', '/scenes/harbor', '/caldera'].entries()) {
@@ -257,16 +258,22 @@ test('easter eggs run commands from ROM, and /ls lists every path in flash', () 
   const listed = screen(lines).filter(Boolean)
   for (const e of entries)
     if (e.path !== '/ls') assert.equal(listed.some((l) => l === e.path || l.startsWith(e.path + ' ')), !e.hidden, e.path)
-  // Every listed path is a link, even on a tall panel or a narrow one where
-  // long paths wrap.
-  for (const [cols, rows] of [[28, 45], [18, 71]]) {
-    const tall = boot('/ls', cols, rows)
+  // Every listed path is a link, even on a narrow panel where long paths
+  // wrap. Page through the listing and collect them all.
+  for (const cols of [40, 16]) {
+    const tall = boot('/ls', cols, 12)
+    const found: number[] = []
+    for (let page = 0; page < 20; page++) {
+      for (const l of links(tall)) if (!found.includes(l.entry)) found.push(l.entry)
+      press(tall, Key.pageDown)
+      run(tall, 4)
+    }
     const listed = entries
       .filter((e) => !e.hidden && e.path !== '/ls')
       .map((e) => e.path)
       .sort()
       .map(resolve)
-    assert.deepEqual(links(tall).map((l) => l.entry), listed, `${cols}x${rows}`)
+    assert.deepEqual(found, listed, `${cols} columns`)
   }
   // The usual ways of asking for a listing all get one.
   for (const alias of ['/dir', '/ls -la', '/tree', '/sitemap']) assert.deepEqual(screen(boot(alias, 40, 60)), screen(lines), alias)
@@ -310,11 +317,53 @@ test('the firmware drives the noise channel, lightning and the thunder after it'
   assert.ok(thundered - struck >= 9 && thundered - struck < 180, 'thunder followed after ' + (thundered - struck))
 })
 
+test('the weather register: what falls, how it sounds, and what lights the sky', () => {
+  const m = boot('/weather/snow')
+  const r = m.ram
+  run(m, 800)
+  assert.equal((r[M.weather] >> 3) & 3, 1)
+  assert.equal(r[M.weather] & 1, 0, 'held')
+  // Snow hushes the rain bed and silences the patter; hail clatters.
+  assert.ok(r[M.rain] > 100 && r[M.hiss] === r[M.rain] >> 3)
+  assert.equal(r[M.grain], 0)
+  request(m, '/weather/hail')
+  run(m, 12)
+  assert.equal((r[M.weather] >> 3) & 3, 2)
+  assert.equal(r[M.grain], 120)
+  // The hidden fourth kind chirps.
+  request(m, '/glyphs')
+  run(m, 12)
+  assert.equal((r[M.weather] >> 3) & 3, 3)
+  assert.ok(r[M.grain] & 0x80)
+  // Sky bits toggle.
+  const before = r[M.weather] & 0x20
+  request(m, '/weather/aurora')
+  run(m, 12)
+  assert.equal(r[M.weather] & 0x20, before ^ 0x20)
+  // Clear lets it drift, back to rain.
+  request(m, '/weather/clear')
+  run(m, 12)
+  assert.equal(r[M.weather] & 0x19, 1)
+  // Without the lightning bit, a storm never strikes.
+  request(m, '/storm')
+  run(m, 400)
+  r[M.weather] &= ~4
+  r[M.strike] = 0
+  for (let i = 0; i < 3000; i++) {
+    run(m, 1)
+    assert.equal(r[M.strike], 0)
+  }
+  // Wind is signed: below 128 it blows west, and either way it gusts.
+  r[M.wind] = r[M.windTarget] = 28
+  run(m, 8)
+  assert.ok(r[M.gust] >= 200)
+})
+
 test('a foghorn sounds in harbor fog', () => {
   const m = boot('/harbor')
   const r = m.ram
   r[M.weather] = 0
-  r[M.fog] = 200
+  r[M.fog] = r[M.fogTarget] = 200
   let horns = 0
   for (let i = 0; i < 60 * 70; i++) {
     run(m, 1)

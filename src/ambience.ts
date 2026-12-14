@@ -110,7 +110,17 @@ export class Ambience {
     const hiss = r[M.hiss] / 255
     this.rain!.gain.gain.setTargetAtTime(hiss * 0.11, now, 0.4)
     this.rain!.filter.frequency.setTargetAtTime(2600 - hiss * 1400, now, 0.5)
-    this.patter!.gain.gain.setTargetAtTime(Math.min(1, hiss * 2) * 0.55, now, 0.4)
+    // GRAIN sets the patter: bits 0-6 how hard things land (rain is 40, hail
+    // 120, snow 0), and bit 7 rings each one like a tiny bell.
+    const grain = r[M.grain],
+      hard = (grain & 127) / 40
+    this.patter!.gain.gain.setTargetAtTime(Math.min(1, Math.min(1, hiss * 2) * 0.55 * hard ** 0.7), now, 0.4)
+    const tonal = (grain & 128) !== 0
+    if (this.patter!.filter.type !== (tonal ? 'bandpass' : 'lowpass')) {
+      this.patter!.filter.type = tonal ? 'bandpass' : 'lowpass'
+      this.patter!.filter.Q.value = tonal ? 14 : 0.8
+    }
+    this.patter!.filter.frequency.setTargetAtTime(tonal ? 2900 : 600 + (grain & 127) * 12.5, now, 0.3)
     // Gusts are a few slow sines inside the chip; the filter opens as they build.
     const t = this.time
     const gust = 0.55 + 0.25 * Math.sin(t * 0.31) + 0.15 * Math.sin(t * 0.87 + 1) + 0.05 * Math.sin(t * 2.3)

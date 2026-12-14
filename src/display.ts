@@ -5,7 +5,7 @@ import { sky } from './sky.ts'
 import { Machine, M, Event, LINE_MAX, SCREEN_SIZE } from './machine.ts'
 import { Lapse } from './content/pages.ts'
 import { landscape, random, type Extras } from './landscape.ts'
-import { daylight, gradeForDay, gradeKey, daySky, windows, skyPath, Weather, type Daylight } from './environment.ts'
+import { daylight, gradeForDay, gradeKey, daySky, skyEffects, windows, skyPath, Weather, type Daylight } from './environment.ts'
 
 const glyphs: Record<string, number[]> = {
   A: [12, 30, 51, 51, 51, 63, 51, 51, 51],
@@ -363,6 +363,7 @@ export class Display {
       ctx.restore()
     }
     daySky(ctx, this.pixels.width, this.pixels.height, 1, day, this.sky, ink)
+    skyEffects(ctx, this.pixels.width, this.pixels.height, day, this.sky, ink, speed)
     windows(ctx, this.extras.sites, day, 1, ink, Math.floor(this.pixels.height * 0.79), this.minutes)
     ctx.restore()
     sky(ctx, w, h, s, speed, r[M.world], ink, dark, day.hour, this.sky, w / this.pixels.width)
@@ -384,21 +385,29 @@ export class Display {
         )
       }
     }
-    const meteor = (speed + 1.7) % 10
-    if (meteor < 1.25 && !still && r[M.sky] >> 4 && dark > 0.6 && day.rain < 0.2) {
-      for (let i = 0; i < 28; i++) {
-        ctx.globalAlpha = Math.sin((meteor / 1.25) * Math.PI) * (1 - i / 28) ** 2
+    // A shooting star now and then on a starry night; a shower when the
+    // weather register asks for one.
+    const streak = (t: number, x: number, y: number, length: number) => {
+      for (let i = 0; i < length; i++) {
+        ctx.globalAlpha = Math.sin((t / 1.25) * Math.PI) * (1 - i / length) ** 2
         ctx.fillStyle = ink[i < 3 ? 15 : 11]
-        ctx.fillRect(
-          Math.floor((w * 0.74) / s - meteor * 50 + i) * s,
-          Math.floor((h * 0.12) / s + meteor * 25 - i / 2) * s,
-          s,
-          s,
-        )
+        ctx.fillRect(Math.floor(x / s - t * 50 + i) * s, Math.floor(y / s + t * 25 - i / 2) * s, s, s)
       }
     }
+    if (!still && dark > 0.6 && day.rain < 0.2) {
+      const meteor = (speed + 1.7) % 10
+      if (meteor < 1.25 && r[M.sky] >> 4) streak(meteor, w * 0.74, h * 0.12, 28)
+      if (day.meteors)
+        for (let k = 0; k < 6; k++) {
+          const clock = speed * 0.8 + k * 1.37
+          const t = clock % 3.1
+          if (t >= 1.25) continue
+          const n = Math.floor(clock / 3.1) * 7 + k
+          streak(t, w * (0.35 + 0.6 * ((n * 0.618) % 1)), h * (0.03 + 0.25 * ((n * 0.371) % 1)), 14 + ((n * 5) % 16))
+        }
+    }
     ctx.globalAlpha = 1
-    this.rain.draw(ctx, w, h, s, time, day, ink, still)
+    this.rain.draw(ctx, w, h, s, time, day, ink, still, (c, code, x, y, px) => this.glyph(c, code, x, y, px))
 
     if (photo) return
     if (w === this.frame.width && h === this.frame.height) this.brush.draw(ctx, w, h)

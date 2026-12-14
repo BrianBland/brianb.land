@@ -102,20 +102,29 @@ static void scene(u8 preset) {
   SKY = 0x88;
 }
 
+// Weather commands hold the weather where they put it; clear lets it drift.
 static void storm(void) {
   RAIN_TO = 235;
-  WIND_TO = 120;
-  WEATHER = 3;
+  WIND_TO = 236;
+  WEATHER = (WEATHER & ~(W_DRIFT | W_PRECIP)) | W_STORM | W_LIGHTNING;
 }
 
 static void fog(void) {
   FOG_TO = 225;
   RAIN_TO = 0;
+  WEATHER &= ~(W_DRIFT | W_STORM);
 }
 
 static void clear(void) {
   RAIN_TO = FOG_TO = 0;
-  WEATHER = 1;
+  WIND_TO = 128;
+  WEATHER = (WEATHER & ~(W_STORM | W_PRECIP)) | W_DRIFT;
+}
+
+/** Snow, hail or stranger things, falling steadily. */
+static void precip(u8 kind) {
+  RAIN_TO = kind == HAIL ? 210 : 170;
+  WEATHER = (WEATHER & ~(W_DRIFT | W_PRECIP | W_STORM)) | (kind << PRECIP_SHIFT) | (kind == HAIL ? W_STORM : 0);
 }
 
 /** Set the clock: the hour, then tens of minutes in the low three bits. */
@@ -135,6 +144,8 @@ static void command(u8 i) {
   case CMD_CLEAR: clear(); break;
   case CMD_TIME: set_time(arg); break;
   case CMD_LAPSE: LAPSE = arg; break;
+  case CMD_PRECIP: precip(arg); break;
+  case CMD_SKY: WEATHER ^= arg; break;
   }
 }
 
@@ -533,30 +544,56 @@ static u16 horn;
  * when lightning strikes and fires the thunder once its sound has had time
  * to arrive.
  */
+static u8 night(void) { return HOUR < 6 || HOUR >= 20; }
+
+/** A new spell of weather: what falls, how hard, and what lights the sky. */
+static void spell(void) {
+  u8 roll = chance();
+  RAIN_TO = roll < 150 ? 0 : roll < 215 ? 70 + (chance() >> 2) : 150 + (chance() >> 2) + (chance() >> 3);
+  roll = chance();
+  FOG_TO = roll < 140 ? 0 : (chance() >> 1) + 40;
+  WIND_TO = 64 + (chance() >> 1);
+  // Alpine and snowy worlds snow half the time; storms sometimes hail.
+  u8 kind = RAIN_DROPS;
+  if (((WORLD & 3) == 0 || (WORLD & 0x20)) && chance() < 128) kind = SNOW;
+  else if (RAIN_TO > 170 && chance() < 48) kind = HAIL;
+  u8 w = (WEATHER & ~(W_PRECIP | W_AURORA | W_METEORS)) | (kind << PRECIP_SHIFT);
+  // Clear nights: aurora where the world has one, and now and then a shower of meteors.
+  if (night() && RAIN_TO < 60) {
+    if ((WORLD & 0x04) && chance() < 112) w |= W_AURORA;
+    if (chance() < 40) w |= W_METEORS;
+  }
+  WEATHER = w;
+}
+
 static void weather(void) {
-  if ((WEATHER & 1) && ++weather_clock >= 1800) {
+  if ((WEATHER & W_DRIFT) && ++weather_clock >= 1800) {
     weather_clock = 0;
-    u8 roll = chance();
-    RAIN_TO = roll < 150 ? 0 : roll < 215 ? 70 + (chance() >> 2) : 150 + (chance() >> 2) + (chance() >> 3);
-    roll = chance();
-    FOG_TO = roll < 140 ? 0 : (chance() >> 1) + 40;
-    WIND_TO = chance() >> 1;
+    spell();
   }
   if (thunder_wait && !--thunder_wait) SFX |= SFX_THUNDER | thunder_far;
   if (++weather_tick & 3) return;
-  if (WEATHER & 1) {
-    RAIN = toward(RAIN, RAIN_TO);
-    FOG = toward(FOG, FOG_TO);
-    WIND = toward(WIND, WIND_TO);
-    if (RAIN > 170) WEATHER |= 2;
-    else if (RAIN < 120 && RAIN_TO < 120) WEATHER &= ~2;
+  RAIN = toward(RAIN, RAIN_TO);
+  FOG = toward(FOG, FOG_TO);
+  WIND = toward(WIND, WIND_TO);
+  u8 kind = (WEATHER & W_PRECIP) >> PRECIP_SHIFT;
+  if (WEATHER & W_DRIFT) {
+    if (RAIN > 170) WEATHER |= W_STORM;
+    else if (RAIN < 120 && RAIN_TO < 120) WEATHER &= ~W_STORM;
+    // A rainbow as a daytime shower clears.
+    if (!night() && kind == RAIN_DROPS && RAIN > 12 && RAIN < 110 && RAIN_TO < RAIN) WEATHER |= W_RAINBOW;
+    else if (RAIN < 4 || night()) WEATHER &= ~W_RAINBOW;
   }
-  HISS = RAIN;
-  u16 gust = WIND + (WIND >> 1) + (WEATHER & 2 ? 80 : 0);
+  // The sound chip's noise beds: snow hushes the rain bed and its patter,
+  // hail clatters, and glyphs chirp.
+  HISS = kind == SNOW ? RAIN >> 3 : RAIN;
+  GRAIN = kind == SNOW ? 0 : kind == HAIL ? 120 : kind == GLYPHS ? 0x80 | 50 : 40;
+  u8 calm = WIND > 128 ? WIND - 128 : 128 - WIND;
+  u16 gust = calm + calm + (WEATHER & W_STORM ? 80 : 0);
   GUST = gust > 255 ? 255 : gust;
   // Lightning, more often the harder it rains. Sound travels a kilometre in
   // about three seconds; here the farthest strike is heard 2.8 s later.
-  if ((WEATHER & 2) && chance() < 3 && chance() < RAIN) {
+  if ((WEATHER & (W_STORM | W_LIGHTNING)) == (W_STORM | W_LIGHTNING) && chance() < 3 && chance() < RAIN) {
     u8 far = chance();
     STRIKE = far | 1;
     thunder_far = far >> 2;

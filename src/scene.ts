@@ -52,12 +52,29 @@ const registers = [
   },
   { address: M.rain, label: 'Rain', bits: weights, decode: (v: number) => Math.round((100 * v) / 255) + '%' },
   { address: M.fog, label: 'Fog', bits: weights, decode: (v: number) => Math.round((100 * v) / 255) + '%' },
-  { address: M.wind, label: 'Wind', bits: weights, decode: (v: number) => Math.round((100 * v) / 255) + '%' },
+  {
+    address: M.wind,
+    label: 'Wind',
+    bits: ['West', '64', '32', '16', '8', '4', '2', '1'],
+    // Signed around 128: below blows west, above east.
+    decode: (v: number) =>
+      Math.abs(v - 128) < 4 ? 'Calm' : (v < 128 ? '← west ' : 'east → ') + Math.round((100 * Math.abs(v - 128)) / 128) + '%',
+  },
   {
     address: M.weather,
     label: 'Weather',
-    bits: ['', '', '', '', '', '', 'Storm', 'Drift'],
-    decode: (v: number) => (v & 2 ? 'Storm' : v & 1 ? 'Drifting' : 'Fixed'),
+    bits: ['Meteors', 'Rainbow', 'Aurora', 'Fall 1', 'Fall 0', 'Lightning', 'Storm', 'Drift'],
+    decode: (v: number) =>
+      [
+        ['Rain', 'Snow', 'Hail', 'Glyphs'][(v >> 3) & 3],
+        v & 2 ? (v & 4 ? 'storm' : 'storm, no lightning') : '',
+        v & 0x20 ? 'aurora' : '',
+        v & 0x40 ? 'rainbow' : '',
+        v & 0x80 ? 'meteors' : '',
+        v & 1 ? 'drifting' : 'held',
+      ]
+        .filter(Boolean)
+        .join(' · '),
   },
 ]
 const depthOf = (v: number) => Math.round((100 * v) / 255) + '%'

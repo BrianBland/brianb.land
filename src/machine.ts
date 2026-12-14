@@ -77,6 +77,8 @@ export const M = {
   ripple: 0x2e3,
   clockFault: 0x2e4,
   powerFault: 0x2e5,
+  /** SND noise: patter hardness in bits 0-6, tonal in bit 7. */
+  grain: 0x2e6,
   hour: 0x2e8,
   minute: 0x2e9,
   second: 0x2ea,
@@ -206,6 +208,7 @@ export const regions = [
   [M.hiss, 'SND noise'],
   [M.rate, 'Clock'],
   [M.rail, 'Power'],
+  [M.grain, 'SND noise'],
   [M.hour, 'RTC'],
   [M.rain, 'Weather'],
   [M.day, 'RTC'],
@@ -251,7 +254,10 @@ export class Machine extends Core {
     r[M.world] = recipes[0]
     r.set(architecture[0], M.roof)
     r[M.timelapse] = 1
-    r[M.weather] = 1
+    // Drifting, with lightning allowed, and the wind calm.
+    r[M.weather] = 5
+    r[M.wind] = r[M.windTarget] = 128
+    r[M.grain] = 40
     r[M.selected] = 0xff
     r[M.cols] = 40
     r[M.rows] = 12

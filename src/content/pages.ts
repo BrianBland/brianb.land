@@ -15,7 +15,11 @@ export type Kind = 'page' | 'external' | 'device'
  * Firmware commands, numbered as in firmware/main.c. A page names one and an
  * argument byte, and the firmware runs it when the page opens.
  */
-export const Command = { scene: 1, storm: 2, fog: 3, clear: 4, time: 5, lapse: 6 } as const
+export const Command = { scene: 1, storm: 2, fog: 3, clear: 4, time: 5, lapse: 6, precip: 7, sky: 8 } as const
+/** Weather register bits that the sky command toggles. */
+export const Sky = { aurora: 0x20, rainbow: 0x40, meteors: 0x80 } as const
+/** Precipitation kinds, as the weather register numbers them. */
+export const Fall = { rain: 0, snow: 1, hail: 2, glyphs: 3 } as const
 /** Scene presets in ROM: the four worlds, then two built-up valleys. */
 export const Preset = { alpine: 0, dunes: 1, harbor: 2, caldera: 3, city: 4, keep: 5 } as const
 /** Clock rates for the lapse command, in minutes a second. 1 is real time. */
@@ -53,7 +57,7 @@ const egg = (path: string, title: string, body: string, run?: Run, hidden = fals
   egg: true,
 })
 /** Commands, grouped into directories. Each also answers at its short name. */
-const groups: [dir: string, about: string, commands: [name: string, body: string, run: Run][]][] = [
+const groups: [dir: string, about: string, commands: [name: string, body: string, run: Run, hidden?: boolean][]][] = [
   [
     'scenes',
     'Each loads a world and its buildings.',
@@ -68,11 +72,17 @@ const groups: [dir: string, about: string, commands: [name: string, body: string
   ],
   [
     'weather',
-    'The weather drifts on its own, from wherever these leave it.',
+    'Each holds the weather where it puts it. Clear lets it drift again. Aurora, rainbow and meteors switch on and off.',
     [
       ['storm', 'Barometer falling.', [Command.storm, 0]],
       ['fog', 'Fog rolling in.', [Command.fog, 0]],
+      ['snow', 'Snow falling.', [Command.precip, Fall.snow]],
+      ['hail', 'Hail. Mind the car.', [Command.precip, Fall.hail]],
       ['clear', 'Skies clearing.', [Command.clear, 0]],
+      ['aurora', 'Solar wind incoming. Best after dark.', [Command.sky, Sky.aurora]],
+      ['rainbow', 'Look away from the sun. Best by day.', [Command.sky, Sky.rainbow]],
+      ['meteors', 'A shower of shooting stars. Best after dark.', [Command.sky, Sky.meteors]],
+      ['glyphs', 'It is raining characters, straight out of font RAM.', [Command.precip, Fall.glyphs], true],
     ],
   ],
   [
@@ -95,11 +105,18 @@ const directory = ([dir, about, commands]: (typeof groups)[number]): Entry[] => 
     path: '/' + dir,
     kind: 'page',
     title: dir + ' — brianb.land',
-    body: about + '\n\n' + commands.map(([name]) => `[${name}](/${dir}/${name})`).join('\n') + '\n\n[home](/)',
+    body:
+      about +
+      '\n\n' +
+      commands
+        .filter(([, , , hidden]) => !hidden)
+        .map(([name]) => `[${name}](/${dir}/${name})`)
+        .join('\n') +
+      '\n\n[home](/)',
     egg: true,
   },
-  ...commands.flatMap(([name, body, run]): Entry[] => {
-    const page = { ...egg('/' + dir + '/' + name, name, body, run), body: body + `\n\n[${dir}](/${dir})  [home](/)` }
+  ...commands.flatMap(([name, body, run, hidden]): Entry[] => {
+    const page = { ...egg('/' + dir + '/' + name, name, body, run), body: body + `\n\n[${dir}](/${dir})  [home](/)`, hidden }
     return [page, { ...page, path: '/' + name, hidden: true }]
   }),
 ]

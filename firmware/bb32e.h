@@ -24,6 +24,7 @@ typedef unsigned int u32;
 
 // Sound chip noise channel
 #define HISS REG(0x2dd)  // rain bed level
+#define GRAIN REG(0x2e6) // patter: bits 0-6 hardness, bit 7 tonal
 #define GUST REG(0x2de)  // wind bed level
 #define SFX REG(0x2df)   // one-shot triggers, cleared by the chip once played
 enum { SFX_THUNDER = 0x80, SFX_HORN = 0x40 }; // bits 5-0: thunder distance
@@ -42,8 +43,19 @@ enum { SFX_THUNDER = 0x80, SFX_HORN = 0x40 }; // bits 5-0: thunder distance
 #define LAPSE REG(0x2eb) // 0 stopped, 1 real time, n > 1 minutes a second
 #define RAIN REG(0x2ec)
 #define FOG REG(0x2ed)
-#define WIND REG(0x2ee)
-#define WEATHER REG(0x2ef) // bit 0 auto drift, bit 1 storm
+#define WIND REG(0x2ee)    // signed around 128: below blows west, above east
+#define WEATHER REG(0x2ef)
+enum {
+  W_DRIFT = 0x01,     // the firmware picks new weather now and then
+  W_STORM = 0x02,     // heavy weather: gusts, and lightning if allowed
+  W_LIGHTNING = 0x04, // storms may strike
+  W_PRECIP = 0x18,    // what falls: rain, snow, hail, or glyphs
+  W_AURORA = 0x20,
+  W_RAINBOW = 0x40,
+  W_METEORS = 0x80,
+};
+enum { RAIN_DROPS = 0, SNOW = 1, HAIL = 2, GLYPHS = 3 };
+#define PRECIP_SHIFT 3
 #define ENTROPY (*(u32 *)0x2f0)
 #define RAIN_TO REG(0x2f4)
 #define FOG_TO REG(0x2f5)
@@ -89,6 +101,6 @@ enum { K_BACKSPACE = 8, K_TAB = 9, K_BACKTAB = 11, K_ENTER = 13, K_UP = 17, K_DO
 #define STORE ((const u8 *)0x18000)
 enum { KIND_PAGE = 0, KIND_EXTERNAL = 1, KIND_HARDWARE = 2 };
 // Commands a page can run when it opens. Mirrored in src/content/pages.ts.
-enum { CMD_SCENE = 1, CMD_STORM, CMD_FOG, CMD_CLEAR, CMD_TIME, CMD_LAPSE };
+enum { CMD_SCENE = 1, CMD_STORM, CMD_FOG, CMD_CLEAR, CMD_TIME, CMD_LAPSE, CMD_PRECIP, CMD_SKY };
 #define LINK_START 1
 #define LINK_END 2
