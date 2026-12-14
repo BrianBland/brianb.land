@@ -291,6 +291,13 @@ export function aurora(ctx: CanvasRenderingContext2D, w: number, h: number, d: D
   ctx.restore()
 }
 
+/**
+ * How far down the panel a drop lands, between the shore and the bottom
+ * edge. It comes from the drop's speed and shade rather than its column, so
+ * landings scatter instead of lining up.
+ */
+const ground = (a: number, b: number) => 0.8 + 0.17 * ((a * 7.13 + b * 3.71) % 1)
+
 const rng = random(2203)
 const drops = Array.from({ length: 360 }, () => [rng(), rng(), rng(), rng()])
 const banks = Array.from({ length: 9 }, () => [rng(), rng(), rng(), rng()])
@@ -404,7 +411,7 @@ export class Weather {
         c.fillRect(Math.round((x0 + slant * k * s) / s) * s, Math.round(y0 / s + k) * s, s, s)
       // A splash where the drop lands; a hailstone bounces.
       if (fall > 0.96 && fall < 1.0 && b > 0.5) {
-        const gy = Math.round((h * (0.8 + 0.17 * u)) / s) * s
+        const gy = Math.round((h * ground(a, b)) / s) * s
         c.globalAlpha = 0.5
         if (hail) c.fillRect(Math.round(x0 / s + (b > 0.75 ? 1 : -1)) * s, gy - Math.round((1 - fall) * 60) * s, s, s)
         else {
@@ -442,12 +449,15 @@ export class Weather {
       const fall = (v + t * (0.8 + a * 0.5)) % 1.15
       const x0 = ((u + fall * slant * 0.3 + 2) % 1) * w
       const y0 = (fall - 0.1) * h
-      if (fall > 0.97) {
-        // Landed: a few loose pixels.
-        const gy = Math.round((h * (0.8 + 0.17 * u)) / s) * s
-        c.globalAlpha = 0.5
-        c.fillStyle = ink[16]
-        for (const dx of [-2, 0, 2]) c.fillRect(Math.round(x0 / s + dx) * s, gy - (dx ? 0 : s), s, s)
+      const landed = fall - 0.1 - ground(a, b)
+      if (landed >= 0) {
+        // Where it lands, it breaks into a few loose pixels for a moment.
+        if (landed < 0.04) {
+          c.globalAlpha = 0.5 * (1 - landed / 0.04)
+          c.fillStyle = ink[16]
+          const spread = 1 + Math.floor(landed * 50)
+          for (const dx of [-spread, 0, spread]) c.fillRect(Math.round(x0 / s + dx) * s, Math.round(y0 / s - (dx ? 0 : 1)) * s, s, s)
+        }
         continue
       }
       const code = 33 + Math.floor((b * 977 + Math.floor(t * (2 + 4 * a)) * 13) % 94)
