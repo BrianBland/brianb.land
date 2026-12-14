@@ -8,6 +8,8 @@ const shell = readFileSync('dist/index.html', 'utf8')
 if (!shell.includes('<!--page-->')) throw new Error('dist/index.html has no page slot')
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
 entries.forEach((e, i) => {
+  // Secret paths exist only in flash: a direct load boots the machine from 404.html.
+  if (e.secret) return
   // External paths such as /github redirect from a plain static host too.
   if (e.kind === 'external') {
     const url = esc(e.body)
@@ -35,7 +37,7 @@ const SITE = 'https://brianb.land'
 writeFileSync(
   'dist/_redirects',
   entries
-    .filter((e) => e.kind === 'external' && /^https?:/.test(e.body))
+    .filter((e) => e.kind === 'external' && !e.secret && /^https?:/.test(e.body))
     .map((e) => `${e.path} ${e.body} 302`)
     .join('\n') + '\n',
 )

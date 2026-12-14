@@ -401,6 +401,7 @@ export class Inspector {
             '<div class="entries" id="store">' +
               entries
                 .map((e, i) => {
+                  if (e.secret) return ''
                   const at = ROM + STORE + 4 + i * ENTRY_SIZE
                   const open = e.kind === 'page'
                   return `<button ${open ? `data-open="${i}"` : 'disabled'} title="${esc(open ? 'Open ' + e.path : e.body)}"><small>$${hex(at, 5)}</small><span>${esc(e.path)}</span><small>${kindMark[e.kind]}</small></button>`

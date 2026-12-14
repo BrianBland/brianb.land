@@ -34,6 +34,11 @@ export type Entry = {
   hidden?: boolean
   /** An easter egg: listed by /ls, but kept out of the sitemap. */
   egg?: boolean
+  /**
+   * Truly hidden: out of /ls, the inspector's page store list, the static
+   * build and the redirects. Only the firmware's flash knows the path.
+   */
+  secret?: boolean
 }
 
 /** Time of day as the time command's argument: hour, then tens of minutes. */
@@ -133,6 +138,22 @@ const outside: Record<string, string> = {
 
 export const HOST = 'brianb.land'
 
+/**
+ * An inbox for serious inquiries, kept off every listing. The address is
+ * joined at run time so it never sits whole in the source or the bundle.
+ */
+const inbox = ['root', HOST].join('@')
+const plan = `Login: brian
+Name: Brian Bland
+Shell: /bin/bb32e
+Mail: [${inbox}](/finger/mail)
+
+Plan:
+Backend and systems work. If you are hiring or have something serious in mind, write here and it will be read.
+
+[home](/)`
+const secret = (path: string): Entry => ({ path, kind: 'page', title: 'finger — brianb.land', body: plan, hidden: true, secret: true })
+
 export const entries: Entry[] = [
   {
     path: '/',
@@ -196,6 +217,11 @@ This page runs on BB-32E, a 32-bit RISC-V computer with 64 KiB of RAM. Its firmw
   { path: '/x', kind: 'external', title: 'X', body: 'https://x.com/brianisbland' },
   { path: '/linkedin', kind: 'external', title: 'LinkedIn', body: 'https://www.linkedin.com/in/briantbland' },
   { path: '/email', kind: 'external', title: 'Email', body: 'mailto:contact@brianb.land' },
+  // finger(1) was how you looked someone up before the web.
+  secret('/finger'),
+  secret('/finger brian'),
+  secret('/.plan'),
+  { path: '/finger/mail', kind: 'external', title: 'Email', body: 'mailto:' + inbox, hidden: true, secret: true },
   { path: '/projects/wattcade/play', kind: 'external', title: 'wattcade', body: 'https://wattcade.brianb.land' },
   // Nothing links to these. /ls finds them.
   egg('/sudo', 'sudo', 'brian is not in the sudoers file. This incident will be reported.'),

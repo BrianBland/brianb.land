@@ -335,3 +335,13 @@ test('the program counter maps back to the line of C it came from', async () => 
   assert.equal(functionAt(source, line), 'frame')
   assert.match(source[line - 1], /ecall/)
 })
+
+test('secret pages answer from flash but appear in no listing', () => {
+  for (const path of ['/finger', '/finger brian', '/.plan']) {
+    const m = boot(path, 40, 16)
+    assert.match(screen(m)[3], /^Mail: \w+@brianb\.land$/, path)
+    assert.equal(entries[links(m)[0].entry].body, 'mailto:' + screen(m)[3].slice(6), path)
+  }
+  const listing = screen(boot('/ls', 40, 60)).join('\n')
+  for (const e of entries.filter((e) => e.secret)) assert.ok(!listing.includes(e.path), e.path)
+})
