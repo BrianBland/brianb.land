@@ -286,6 +286,20 @@ section button.selected {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   font-size: 13px;
 }
+.map button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  line-height: 1.2;
+}
+.map small {
+  font-size: 10px;
+  color: #7f9f9c;
+}
+.map .selected small {
+  color: inherit;
+}
 .grid .hot {
   color: #ffc474;
 }

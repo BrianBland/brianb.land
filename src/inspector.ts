@@ -428,24 +428,31 @@ export class Inspector {
           group(
             'Address map · RAM and devices',
             '<div class="map">' +
+              // Memory, in address order. The core, SND, the amp, the
+              // crystal and the regulator have their own inspectors.
               [
                 M.world,
-                M.terminal,
+                M.layout,
+                M.string,
+                M.name,
                 M.palette,
+                M.ticks,
+                M.tint,
+                M.code,
+                M.variables,
+                0x180,
+                M.font,
+                M.faults,
+                M.terminal,
+                M.linkTable,
+                M.screen,
                 M.video,
                 M.icon,
                 M.mirror,
-                M.font,
-                M.string,
-                M.name,
-                M.code,
-                M.ticks,
-                M.layout,
-                M.tint,
               ]
-                // The core, SND, the amp, the crystal and the regulator have
-                // their own inspectors; this map is for memory.
-                .map((a) => button('addr', a, a === M.tint ? 'Accent' : regionOf(a)[1]))
+                .map((a) =>
+                  button('addr', a, (a === M.tint ? 'Accent' : regionOf(a)[1]) + '<small>$' + hex(a, 4) + '</small>'),
+                )
                 .join('') +
               '</div>',
           ) +
