@@ -433,9 +433,10 @@ export class Weather {
    * falls and breaks into pixels where it lands.
    */
   private glyphs(c: CanvasRenderingContext2D, w: number, h: number, s: number, t: number, d: Daylight, ink: string[], glyph: Glyph) {
-    const count = Math.floor(drops.length * 0.18 * Math.min(1, d.rain * 1.2))
+    const count = Math.floor(drops.length * 0.35 * Math.min(1, d.rain * 1.2))
     const slant = d.wind * 0.6
-    const px = Math.max(1, Math.round(s / 2)) * (h > 300 ? 2 : 1)
+    // Half an LCD cell per font pixel: a glyph about the size of a raindrop.
+    const px = s / 2
     for (let i = 0; i < count; i++) {
       const [u, v, a, b] = drops[i]
       const fall = (v + t * (0.8 + a * 0.5)) % 1.15
