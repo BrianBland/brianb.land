@@ -17,9 +17,6 @@ import { Ambience } from './ambience.ts'
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 const machine = new Machine(),
   r = machine.ram
-// Whether a sagging rail corrupts SND too. It only heals on a reset, so it's
-// on in development and, to try it elsewhere, with ?sndsag in the URL.
-const SAG_SND = import.meta.env.DEV || new URLSearchParams(location.search).has('sndsag')
 // Seed the firmware's dice, so each visit rolls its own scenes and weather.
 machine.bus.setUint32(M.entropy, crypto.getRandomValues(new Uint32Array(1))[0] | 1, true)
 const boardEl = $<HTMLCanvasElement>('board'),
@@ -328,7 +325,7 @@ function animate(ms: number) {
   contact.advance(dt)
   const ticks = timing.advance(r, machine.analog, time, dt)
   // A sagging rail starts the scenery buffer forgetting, CPU or no CPU.
-  machine.sag(Math.max(0, Math.min(1, (0.75 - timing.voltage) / 0.45)), dt, Math.random, SAG_SND)
+  machine.sag(Math.max(0, Math.min(1, (0.75 - timing.voltage) / 0.45)), dt)
   elapsed += ticks * 60
   while (elapsed >= 1) {
     if (!board.signals.stall && !inspector.paused && !machine.fault) {

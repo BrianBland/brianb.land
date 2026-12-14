@@ -389,9 +389,9 @@ export class Machine extends Core {
    * (well into a brownout). The scenery heals at the next scene, the text
    * when the firmware next draws the page, the address line as the typist
    * corrects it, the palette and SND when they're reset. The font and the
-   * favicon stay broken until the machine restarts. SND is opt in.
+   * favicon stay broken until the machine restarts.
    */
-  sag(depth: number, dt: number, rng = Math.random, snd = false) {
+  sag(depth: number, dt: number, rng = Math.random) {
     const r = this.ram
     const shown = r[M.cols] * r[M.rows]
     // Where it lands, how many bytes, flips a second at full depth, and the bits that can flip.
@@ -403,7 +403,7 @@ export class Machine extends Core {
       [M.palette, 96, 2, 0xff],
       [M.icon, 256, 3, 0x9f],
       // SND: its score; its controls and voice follow below.
-      [M.harmony, snd ? M.pitch - M.harmony : 0, 1.5, 0xff],
+      [M.harmony, M.pitch - M.harmony, 1.5, 0xff],
     ]
     parts.forEach(([start, size, rate, mask], k) => {
       if (size <= 0) return
@@ -414,7 +414,6 @@ export class Machine extends Core {
         this.write(at, r[at] ^ (1 << bits[Math.floor(rng() * bits.length)]))
       }
     })
-    if (!snd) return
     for (const [k, list, rate] of [[7, Machine.sndControls, 1.5], [8, Machine.sndVoice, 0.5]] as const) {
       this.fade[k] = Math.min(this.fade[k] + depth * dt * rate, 200)
       for (; this.fade[k] >= 1; this.fade[k]--) {

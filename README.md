@@ -40,7 +40,7 @@ Edits last until you reboot or reload.
 
 ## The machine
 
-The CPU is a small RV32E interpreter with 16 registers. The firmware runs in slices of up to 4096 instructions, and an `ecall` ends each slice and waits for the next 60 Hz frame. Invalid instructions and misaligned accesses stop the CPU, and so does a brownout. A sagging rail also makes memory forget: the landscape, text, font, palette and favicon pick up flipped bits.
+The CPU is a small RV32E interpreter with 16 registers. The firmware runs in slices of up to 4096 instructions, and an `ecall` ends each slice and waits for the next 60 Hz frame. Invalid instructions and misaligned accesses stop the CPU, and so does a brownout. A sagging rail also makes memory forget: the landscape, text, font, palette, favicon and SND pick up flipped bits.
 
 The landscape is generated from a few bytes: scene flags, a seed, terrain size, and four architecture bytes for buildings. All four scenes share one 32-colour palette, and each grades it differently. The prompt and terminal colours are left alone, so the console stays green everywhere.
 

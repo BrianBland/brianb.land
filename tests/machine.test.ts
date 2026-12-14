@@ -210,7 +210,7 @@ test('registers and faults sit off the bus, where only the debugger reaches them
   assert.match(m.fault, /Trap/)
 })
 
-test('a sagging rail flips bits in what the display reads, and SND only when asked', () => {
+test('a sagging rail flips bits in what the display and SND read, and nowhere else', () => {
   const m = new Machine()
   m.ram[M.length] = 12
   const before = m.ram.slice()
@@ -226,9 +226,7 @@ test('a sagging rail flips bits in what the display reads, and SND only when ask
   assert.ok(changed.some((i) => within(i, M.terminal, M.terminal + 12)))
   for (const [a, b] of [[M.font, M.screen], [M.palette, M.palette + 96], [M.icon, M.mirror]])
     assert.ok(changed.some((i) => within(i, a, b)))
-  const regions = [[M.video, M.icon], [M.screen, M.screen + 0x500], [M.terminal, M.terminal + 12], [M.font, M.screen], [M.palette, M.palette + 96], [M.icon, M.mirror]]
+  const regions = [[M.lead, M.hiss], [M.video, M.icon], [M.screen, M.screen + 0x500], [M.terminal, M.terminal + 12], [M.font, M.screen], [M.palette, M.palette + 96], [M.icon, M.mirror]]
   assert.ok(changed.every((i) => regions.some(([a, b]) => within(i, a, b))))
-  const snd = m.ram.slice(M.lead, M.hiss)
-  for (let i = 0; i < 50; i++) m.sag(1, 0.1, rng, true)
-  assert.notDeepEqual(m.ram.slice(M.lead, M.hiss), snd)
+  assert.ok(changed.some((i) => within(i, M.lead, M.hiss)))
 })
