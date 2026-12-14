@@ -369,7 +369,7 @@ export class Machine extends Core {
     this.lastRead = M.video + ((r[M.ticks] * 239 + r[M.row]) % (M.icon - M.video))
     r[M.scan] = r[this.lastRead]
   }
-  private fade = new Float32Array(7)
+  private fade = new Float32Array(9)
   /**
    * Below the rail's comfortable level, memory starts to forget: bits flip
    * at random, faster the deeper the sag. Depth runs from 0 (healthy) to 1
@@ -389,7 +389,10 @@ export class Machine extends Core {
       [M.font, M.screen - M.font, 4, 0x3f],
       [M.palette, 96, 2, 0xff],
       [M.icon, 256, 3, 0x9f],
-      [M.lead, snd ? M.hiss - M.lead : 0, 6, 0xff],
+      // SND: its mixer and rhythm controls, the score, and the voice and amp.
+      [M.lead, snd ? M.harmony - M.lead : 0, 10, 0xff],
+      [M.harmony, snd ? M.pitch - M.harmony : 0, 10, 0xff],
+      [M.pitch, snd ? M.hiss - M.pitch : 0, 4, 0xff],
     ]
     parts.forEach(([start, size, rate, mask], k) => {
       if (size <= 0) return
