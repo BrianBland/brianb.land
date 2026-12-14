@@ -281,6 +281,8 @@ export class Display {
    * the panel's own proportions, so render at those, then stretch the picture.
    */
   preview(ctx: CanvasRenderingContext2D, w: number, h: number, still: boolean) {
+    // The panel may have been resized while only previews were drawn.
+    this.layout()
     const { width: pw, height: ph } = this.pixels
     const k = Math.max(1, Math.round(Math.max(w, h) / Math.max(pw, ph)))
     if (this.still.width !== pw * k || this.still.height !== ph * k) {
