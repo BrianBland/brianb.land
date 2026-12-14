@@ -18,8 +18,8 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 const machine = new Machine(),
   r = machine.ram
 // Whether a sagging rail corrupts SND too. It only heals on a reset, so it's
-// on in development to try out, and off in the deployed build.
-const SAG_SND = import.meta.env.DEV
+// on in development and, to try it elsewhere, with ?sndsag in the URL.
+const SAG_SND = import.meta.env.DEV || new URLSearchParams(location.search).has('sndsag')
 // Seed the firmware's dice, so each visit rolls its own scenes and weather.
 machine.bus.setUint32(M.entropy, crypto.getRandomValues(new Uint32Array(1))[0] | 1, true)
 const boardEl = $<HTMLCanvasElement>('board'),
