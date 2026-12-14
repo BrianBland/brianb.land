@@ -249,7 +249,7 @@ test('the edit cursor and 64 cells are independent of playback and neighboring d
   initFont(r)
   assert.equal(score(r, 63).note, 84)
   assert.equal(r[M.pitch], 128)
-  assert.ok(M.font + fontChars.length * 9 <= M.faults)
+  assert.ok(M.font + fontChars.length * 9 <= M.screen)
   m.resetSpeaker()
   assert.equal(r[end], 84)
   m.write(M.pan, 1)
@@ -313,6 +313,6 @@ test('a touch on a memory chip lands on the LED beneath it', async () => {
   const middle = led(2, 0.5, 0.59)
   assert.ok(middle.row >= 2 && middle.row <= 5 && middle.col >= 3 && middle.col <= 4)
   // RTC shows the time, then the date. RAM shows the firmware's variables.
-  assert.deepEqual(rows(4), [0x2e8, 0x2e9, 0x2ea, 0x2eb, 0x2f8, 0x2f9, 0x2fa, 0x2fb])
-  assert.equal(rows(3)[0], 0x120)
+  assert.deepEqual(rows(4), [M.hour, M.minute, M.second, M.timelapse, M.day, M.month, M.year, M.weekday])
+  assert.equal(rows(3)[0], M.variables)
 })

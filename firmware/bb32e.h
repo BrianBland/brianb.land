@@ -7,37 +7,34 @@ typedef unsigned int u32;
 #define REG(a) (*(u8 *)(a))
 #define BUF(a) ((u8 *)(a))
 
-// Scenery and panel
-#define SPEED REG(0x52)
-#define HOSTNAME BUF(0x60) // 16 bytes, NUL padded
-#define NAME BUF(0x70)     // 16 bytes, NUL padded
+// Console: names and typing speed
+#define SPEED REG(0x5a0)
+#define HOSTNAME BUF(0x500) // 16 bytes, NUL padded
+#define NAME BUF(0x510)     // 16 bytes, NUL padded
 
 // Devices
-#define TICKS REG(0xe0)
-#define BLINK REG(0xe1)
-#define LENGTH REG(0xe2)
-#define STRESS REG(0xe3)
-#define PRESSURE REG(0xe4)
-#define GLASS REG(0xe6) // 0 intact, 1 giving way, 2 open
-#define HOLD REG(0xea)
-#define CARET REG(0xf1)
+#define TICKS REG(0x180)
+#define BLINK REG(0x181)
+#define STRESS REG(0x182)
+#define PRESSURE REG(0x183)
+#define GLASS REG(0x185) // 0 intact, 1 giving way, 2 open
 
 // Sound chip noise channel
-#define HISS REG(0x2dd)  // rain bed level
-#define GRAIN REG(0x2e6) // patter: bits 0-6 hardness, bit 7 tonal
-#define GUST REG(0x2de)  // wind bed level
-#define SFX REG(0x2df)   // one-shot triggers, cleared by the chip once played
+#define HISS REG(0x25d)  // rain bed level
+#define GRAIN REG(0x260) // patter: bits 0-6 hardness, bit 7 tonal
+#define GUST REG(0x25e)  // wind bed level
+#define SFX REG(0x25f)   // one-shot triggers, cleared by the chip once played
 enum { SFX_THUNDER = 0x80, SFX_HORN = 0x40 }; // bits 5-0: thunder distance
 
 // Scenery
-#define ROOF BUF(0x40) // architecture: form, height, width, spread
-#define WORLD REG(0x50)
-#define SEED REG(0x51)
-#define AUTO REG(0x55)   // seconds between scenes; 0 holds the scene
-#define ROTATE REG(0x57) // scene handoff with the display, below
-#define HEIGHT REG(0x53)
-#define WIDTH REG(0x54)
-#define SKY REG(0x56)
+#define ROOF BUF(0x1008) // architecture: form, height, width, spread
+#define WORLD REG(0x1000)
+#define SEED REG(0x1001)
+#define AUTO REG(0x1005)   // seconds between scenes; 0 holds the scene
+#define ROTATE REG(0x1006) // scene handoff with the display, below
+#define HEIGHT REG(0x1002)
+#define WIDTH REG(0x1003)
+#define SKY REG(0x1004)
 // ROTATE bits. The display sets SHUFFLE to ask for a new scene and HELD
 // while someone is touching the glass. The firmware raises PENDING before
 // it changes the scene and waits for the display to clear it, once the
@@ -47,15 +44,15 @@ enum { SFX_THUNDER = 0x80, SFX_HORN = 0x40 }; // bits 5-0: thunder distance
 #define R_PENDING 0x80
 
 // Real-time clock and weather
-#define HOUR REG(0x2e8)
-#define MINUTE REG(0x2e9)
-#define SECOND REG(0x2ea)
-#define MONTH REG(0x2f9) // 1 to 12
-#define LAPSE REG(0x2eb) // 0 stopped, 1 real time, n > 1 minutes a second
-#define RAIN REG(0x2ec)
-#define FOG REG(0x2ed)
-#define WIND REG(0x2ee)    // signed around 128: below blows west, above east
-#define WEATHER REG(0x2ef)
+#define HOUR REG(0x1c0)
+#define MINUTE REG(0x1c1)
+#define SECOND REG(0x1c2)
+#define MONTH REG(0x1c5) // 1 to 12
+#define LAPSE REG(0x1c3) // 0 stopped, 1 real time, n > 1 minutes a second
+#define RAIN REG(0x1010)
+#define FOG REG(0x1011)
+#define WIND REG(0x1012)    // signed around 128: below blows west, above east
+#define WEATHER REG(0x1013)
 enum {
   W_DRIFT = 0x01,     // the firmware picks new weather now and then
   W_STORM = 0x02,     // heavy weather: gusts, and lightning if allowed
@@ -67,34 +64,37 @@ enum {
 };
 enum { RAIN_DROPS = 0, SNOW = 1, HAIL = 2, GLYPHS = 3 };
 #define PRECIP_SHIFT 3
-#define ENTROPY (*(u32 *)0x2f0)
-#define RAIN_TO REG(0x2f4)
-#define FOG_TO REG(0x2f5)
-#define WIND_TO REG(0x2f6)
-#define STRIKE REG(0x2f7) // a lightning flash: distance, cleared by the display
+#define ENTROPY (*(u32 *)0x1014)
+#define RAIN_TO REG(0x1018)
+#define FOG_TO REG(0x1019)
+#define WIND_TO REG(0x101a)
+#define STRIKE REG(0x101b) // a lightning flash: distance, cleared by the display
 
 // Console
-#define LINE BUF(0x980)   // address line, NUL terminated
-#define TARGET BUF(0x9b0) // what the address line is becoming
-#define KEYS BUF(0x9e0)   // 16 byte key ring
-#define COLS REG(0x9f0)
-#define ROWS REG(0x9f1)
-#define VIEW REG(0x9f2) // 0 home, 1 page
-#define SCROLL REG(0x9f3)
-#define PAGE REG(0x9f4)
-#define NLINKS REG(0x9f5)
-#define SEL REG(0x9f6)
-#define PCOL REG(0x9f7)
-#define PROW REG(0x9f8)
-#define EVENTS REG(0x9f9)
-#define KWRITE REG(0x9fa)
-#define KREAD REG(0x9fb)
-#define OUT REG(0x9fc)
-#define OUTARG REG(0x9fd)
-#define EDIT REG(0x9fe)
-#define TOTAL REG(0x9ff)
-#define LINKS BUF(0xa00)   // 48 x {row, col, length, entry}
-#define REQUEST BUF(0xac0) // 64 byte path
+#define LINE BUF(0x520)   // address line, NUL terminated
+#define TARGET BUF(0x550) // what the address line is becoming
+#define KEYS BUF(0x580)   // 16 byte key ring
+#define COLS REG(0x590)
+#define ROWS REG(0x591)
+#define VIEW REG(0x592) // 0 home, 1 page
+#define SCROLL REG(0x593)
+#define PAGE REG(0x594)
+#define NLINKS REG(0x595)
+#define SEL REG(0x596)
+#define PCOL REG(0x597)
+#define PROW REG(0x598)
+#define EVENTS REG(0x599)
+#define KWRITE REG(0x59a)
+#define KREAD REG(0x59b)
+#define OUT REG(0x59c)
+#define OUTARG REG(0x59d)
+#define EDIT REG(0x59e)
+#define TOTAL REG(0x59f)
+#define LENGTH REG(0x5a1) // address line length
+#define CARET REG(0x5a2)
+#define HOLD REG(0x5a3)   // the typist leaves the address line alone
+#define LINKS BUF(0x5c0)   // 48 x {row, col, length, entry}
+#define REQUEST BUF(0x680) // 64 byte path
 #define SCREEN BUF(0xb00)  // COLS x ROWS characters
 #define ICON BUF(0xdb00)   // 16 x 16 favicon, palette indices; bit 7 is clear
 

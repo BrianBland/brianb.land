@@ -22,127 +22,130 @@ export const F = {
   powerFault: 8,
 } as const
 export const M = {
-  roof: 0x40,
-  towers: 0x41,
-  blocks: 0x42,
-  spread: 0x43,
-  world: 0x50,
-  seed: 0x51,
-  speed: 0x52,
-  height: 0x53,
-  width: 0x54,
-  auto: 0x55,
-  rotate: 0x57,
-  sky: 0x56,
-  layout: 0x5b,
-  string: 0x60,
-  name: 0x70,
-  palette: 0x80,
-  ticks: 0xe0,
-  cursor: 0xe1,
-  length: 0xe2,
-  stress: 0xe3,
-  pressure: 0xe4,
-  row: 0xe5,
-  mode: 0xe6,
-  scan: 0xe7,
-  sound: 0xe8,
-  tint: 0xe9,
-  hold: 0xea,
-  view: 0xeb,
-  lo: 0xec,
-  hi: 0xed,
-  pointerX: 0xee,
-  pointerY: 0xef,
-  sweep: 0xf0,
-  caret: 0xf1,
-  hue: 0xf2,
-
-
-
-
-
+  // CPU: the reset stub, the firmware's variables and its stack.
   code: ENTRY,
-  lead: 0x280,
-  bass: 0x281,
-  pad: 0x282,
-  attack: 0x283,
-  swing: 0x284,
-  tone: 0x286,
-  echo: 0x287,
-  repeat: 0x288,
-  delay: 0x289,
-  mixGate: 0x28a,
-  tempo: 0x28b,
-  pattern: 0x28c,
-  bar: 0x28d,
-  beat: 0x28e,
-  loop: 0x28f,
-  harmony: 0x290,
-  melody: 0x298,
-  pitch: 0x2d8,
-  wave: 0x2d9,
-  tail: 0x2da,
-  level: 0x2db,
-  pan: 0x2dc,
-  /** SND noise channel: rain and wind beds, and one-shot effects. */
-  hiss: 0x2dd,
-  gust: 0x2de,
-  sfx: 0x2df,
-  rate: 0x2e0,
-
-  rail: 0x2e2,
-
-
-
-  /** SND noise: patter hardness in bits 0-6, tonal in bit 7. */
-  grain: 0x2e6,
-  hour: 0x2e8,
-  minute: 0x2e9,
-  second: 0x2ea,
-  timelapse: 0x2eb,
-  rain: 0x2ec,
-  fog: 0x2ed,
-  wind: 0x2ee,
-  weather: 0x2ef,
-  entropy: 0x2f0,
-  rainTarget: 0x2f4,
-  fogTarget: 0x2f5,
-  windTarget: 0x2f6,
-  /** Set by the firmware when lightning strikes: its distance. */
-  strike: 0x2f7,
-  /** RTC calendar: day of month, month, year since 2000, weekday (0 Sunday). */
-  day: 0x2f8,
-  month: 0x2f9,
-  year: 0x2fa,
-  weekday: 0x2fb,
   /** Firmware variables in RAM, as the linker placed them. */
-  variables: 0x120,
-  font: 0x300,
-  faults: 0x700,
-  terminal: 0x980,
-  target: 0x9b0,
-  keys: 0x9e0,
-  cols: 0x9f0,
-  rows: 0x9f1,
-  pageView: 0x9f2,
-  scroll: 0x9f3,
-  page: 0x9f4,
-  links: 0x9f5,
-  selected: 0x9f6,
-  pointerCol: 0x9f7,
-  pointerRow: 0x9f8,
-  events: 0x9f9,
-  keyWrite: 0x9fa,
-  keyRead: 0x9fb,
-  out: 0x9fc,
-  outArg: 0x9fd,
-  edit: 0x9fe,
-  total: 0x9ff,
-  linkTable: 0xa00,
-  request: 0xac0,
+  variables: 0x20,
+  stack: 0x80,
+
+  // Devices: the panel and glass, then the clock chips.
+  ticks: 0x180,
+  cursor: 0x181,
+  stress: 0x182,
+  pressure: 0x183,
+  row: 0x184,
+  mode: 0x185,
+  scan: 0x186,
+  sound: 0x187,
+  view: 0x188,
+  lo: 0x189,
+  hi: 0x18a,
+  pointerX: 0x18b,
+  pointerY: 0x18c,
+  sweep: 0x18d,
+  layout: 0x18e,
+  /** RTC: the time, the timelapse, then the date. */
+  hour: 0x1c0,
+  minute: 0x1c1,
+  second: 0x1c2,
+  timelapse: 0x1c3,
+  /** RTC calendar: day of month, month, year since 2000, weekday (0 Sunday). */
+  day: 0x1c4,
+  month: 0x1c5,
+  year: 0x1c6,
+  weekday: 0x1c7,
+  rate: 0x1d0,
+  rail: 0x1d1,
+
+  // SND: mixer, score, voice and amplifier, then the noise channel.
+  lead: 0x200,
+  bass: 0x201,
+  pad: 0x202,
+  attack: 0x203,
+  swing: 0x204,
+  tone: 0x206,
+  echo: 0x207,
+  repeat: 0x208,
+  delay: 0x209,
+  mixGate: 0x20a,
+  tempo: 0x20b,
+  pattern: 0x20c,
+  bar: 0x20d,
+  beat: 0x20e,
+  loop: 0x20f,
+  harmony: 0x210,
+  melody: 0x218,
+  pitch: 0x258,
+  wave: 0x259,
+  tail: 0x25a,
+  level: 0x25b,
+  pan: 0x25c,
+  hiss: 0x25d,
+  gust: 0x25e,
+  sfx: 0x25f,
+  grain: 0x260,
+  /** Contact map: pressure on the glass, 32 × 20. */
+  faults: 0x280,
+
+  // Console: names, the address line, keys, registers, links, then the
+  // font and the text screen it draws.
+  string: 0x500,
+  name: 0x510,
+  terminal: 0x520,
+  target: 0x550,
+  keys: 0x580,
+  cols: 0x590,
+  rows: 0x591,
+  pageView: 0x592,
+  scroll: 0x593,
+  page: 0x594,
+  links: 0x595,
+  selected: 0x596,
+  pointerCol: 0x597,
+  pointerRow: 0x598,
+  events: 0x599,
+  keyWrite: 0x59a,
+  keyRead: 0x59b,
+  out: 0x59c,
+  outArg: 0x59d,
+  edit: 0x59e,
+  total: 0x59f,
+  speed: 0x5a0,
+  length: 0x5a1,
+  caret: 0x5a2,
+  hold: 0x5a3,
+  tint: 0x5a4,
+  linkTable: 0x5c0,
+  request: 0x680,
+  font: 0x700,
   screen: 0xb00,
-  video: 0x1000,
+
+  // Scene: the landscape, its buildings and hues, the weather, and the
+  // palette, right before the scenery they draw.
+  world: 0x1000,
+  seed: 0x1001,
+  height: 0x1002,
+  width: 0x1003,
+  sky: 0x1004,
+  auto: 0x1005,
+  rotate: 0x1006,
+  roof: 0x1008,
+  towers: 0x1009,
+  blocks: 0x100a,
+  spread: 0x100b,
+  hue: 0x100c,
+  rain: 0x1010,
+  fog: 0x1011,
+  wind: 0x1012,
+  weather: 0x1013,
+  entropy: 0x1014,
+  rainTarget: 0x1018,
+  fogTarget: 0x1019,
+  windTarget: 0x101a,
+  /** Set by the firmware when lightning strikes: its distance. */
+  strike: 0x101b,
+  palette: 0x10a0,
+  video: 0x1100,
   /** The favicon: 16 × 16 palette indices. Bit 7 is transparent. */
   icon: 0xdb00,
   mirror: 0xdc00,
@@ -153,7 +156,9 @@ export const COLS = 32,
 /** Address line capacity, request capacity and text screen size in bytes. */
 export const LINE_MAX = 47,
   REQUEST_MAX = 63,
-  SCREEN_SIZE = M.video - M.screen
+  SCREEN_SIZE = 0x500,
+  /** 32 RGB triplets. */
+  PALETTE_END = M.palette + 96
 export const Event = { click: 1, navigate: 2, resize: 4 } as const
 export const Out = { commit: 1, external: 2, hardware: 4 } as const
 export const Key = {
@@ -208,39 +213,41 @@ export const rotations = [0, 149, 82, 136]
 export const worlds = ['Alpine', 'Dunes', 'Harbor', 'Caldera']
 export { recipes }
 export const regions = [
-  [0, 'Spare'],
-  [M.roof, 'Architecture'],
-  [0x44, 'Spare'],
-  [M.world, 'Landscape'],
-  [M.layout, 'Panel'],
-  [0x5c, 'Spare'],
-  [M.string, 'URL'],
-  [M.name, 'Name'],
-  [M.palette, 'Colors'],
-  [M.ticks, 'Devices'],
   [M.code, 'Reset'],
-  [0x120, 'Variables'],
-  [0x180, 'Stack'],
+  [M.variables, 'Variables'],
+  [M.stack, 'Stack'],
+  [M.ticks, 'Devices'],
+  [M.layout, 'Panel'],
+  [M.layout + 1, 'Spare'],
+  [M.hour, 'RTC'],
+  [M.weekday + 1, 'Spare'],
+  [M.rate, 'Clock'],
+  [M.rail, 'Power'],
+  [M.rail + 1, 'Spare'],
   [M.lead, 'SND'],
   [M.level, 'Amp'],
   [M.hiss, 'SND noise'],
-  [M.rate, 'Clock'],
-  [0x2e1, 'Spare'],
-  [M.rail, 'Power'],
-  [0x2e3, 'Spare'],
-  [M.grain, 'SND noise'],
-  [M.hour, 'RTC'],
-  [M.rain, 'Weather'],
-  [M.day, 'RTC'],
-  [M.font, 'Font'],
+  [M.grain + 1, 'Spare'],
   [M.faults, 'Glass'],
+  [M.string, 'URL'],
+  [M.name, 'Name'],
   [M.terminal, 'Address'],
   [M.target, 'Target'],
   [M.keys, 'Keys'],
   [M.cols, 'Console'],
+  [M.tint + 1, 'Spare'],
   [M.linkTable, 'Links'],
   [M.request, 'Request'],
+  [M.request + 64, 'Spare'],
+  [M.font, 'Font'],
   [M.screen, 'Text'],
+  [M.world, 'Landscape'],
+  [M.rotate + 1, 'Spare'],
+  [M.roof, 'Architecture'],
+  [M.hue, 'Hues'],
+  [M.rain, 'Weather'],
+  [M.strike + 1, 'Spare'],
+  [M.palette, 'Colors'],
   [M.video, 'Scenery'],
   [M.icon, 'Favicon'],
   [M.mirror, 'Mirror'],
@@ -335,11 +342,15 @@ export class Machine extends Core {
     else super.poke(addr, value)
   }
   write(addr: number, value: number) {
-    if (addr >= M.terminal && addr < M.video && this.ram[addr] !== (value & 255)) this.consoleRevision++
+    if (
+      ((addr >= M.terminal && addr < M.font) || (addr >= M.screen && addr < M.screen + SCREEN_SIZE)) &&
+      this.ram[addr] !== (value & 255)
+    )
+      this.consoleRevision++
     super.write(addr, value)
     if (addr >= M.mirror && addr < this.ram.length) this.onMirrorWrite?.(addr - M.mirror, value)
     if (
-      (addr >= M.palette && addr < M.ticks) ||
+      (addr >= M.palette && addr < PALETTE_END) ||
       (addr >= M.video && addr < M.icon) ||
       (addr >= M.hue && addr < M.hue + 4)
     )
@@ -358,30 +369,35 @@ export class Machine extends Core {
     this.lastRead = M.video + ((r[M.ticks] * 239 + r[M.row]) % (M.icon - M.video))
     r[M.scan] = r[this.lastRead]
   }
-  private fade = new Float32Array(4)
+  private fade = new Float32Array(7)
   /**
    * Below the rail's comfortable level, memory starts to forget: bits flip
    * at random, faster the deeper the sag. Depth runs from 0 (healthy) to 1
    * (well into a brownout). The scenery heals at the next scene, the text
    * when the firmware next draws the page, the address line as the typist
-   * corrects it. SND only heals when it's reset, so it's opt in.
+   * corrects it, the palette and SND when they're reset. The font and the
+   * favicon stay broken until the machine restarts. SND is opt in.
    */
   sag(depth: number, dt: number, rng = Math.random, snd = false) {
     const r = this.ram
     const shown = r[M.cols] * r[M.rows]
-    // Where it lands, how many bytes, flips a second at full depth, and which bits.
+    // Where it lands, how many bytes, flips a second at full depth, and the bits that can flip.
     const parts: [number, number, number, number][] = [
-      [M.video, M.icon - M.video, 900, 5],
-      [M.screen, Math.min(shown, M.video - M.screen), 10, 7],
-      [M.terminal, Math.max(1, r[M.length]), 3, 7],
-      [M.lead, snd ? M.hiss - M.lead : 0, 6, 8],
+      [M.video, M.icon - M.video, 900, 0x1f],
+      [M.screen, Math.min(shown, SCREEN_SIZE), 10, 0x7f],
+      [M.terminal, Math.max(1, r[M.length]), 3, 0x7f],
+      [M.font, M.screen - M.font, 4, 0x3f],
+      [M.palette, 96, 2, 0xff],
+      [M.icon, 256, 3, 0x9f],
+      [M.lead, snd ? M.hiss - M.lead : 0, 6, 0xff],
     ]
-    parts.forEach(([start, size, rate, bits], k) => {
+    parts.forEach(([start, size, rate, mask], k) => {
       if (size <= 0) return
       this.fade[k] = Math.min(this.fade[k] + depth * dt * rate, 200)
+      const bits = [0, 1, 2, 3, 4, 5, 6, 7].filter((b) => mask & (1 << b))
       for (; this.fade[k] >= 1; this.fade[k]--) {
         const at = start + Math.floor(rng() * size)
-        this.write(at, r[at] ^ (1 << Math.floor(rng() * bits)))
+        this.write(at, r[at] ^ (1 << bits[Math.floor(rng() * bits.length)]))
       }
     })
   }

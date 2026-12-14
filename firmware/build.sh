@@ -30,7 +30,7 @@ const array = (name, bytes) =>
   bytes.toString('hex').match(/.{1,32}/g).map((l) => '  ' + l.match(/../g).map((h) => '0x' + h).join(', ') + ',').join('\n') +
   '\n])\n'
 writeFileSync('../src/boot.ts', '// Generated from firmware/*.c by firmware/build.sh. Do not edit.\n' +
-  '/** Reset stub, copied to RAM at $0100. */\n' + array('boot', reset) +
+  '/** Reset stub, copied to RAM at $0000. */\n' + array('boot', reset) +
   '/** Program code, mapped at $10000. */\n' + array('flash', flash) +
   '/** Source lines of main.c by flash offset: (offset << 16) | line, sorted. */\n' +
   'export const lines = new Uint32Array([\n' + lines.map((v) => '0x' + (v >>> 0).toString(16)).join(',').replace(/(([^,]*,){12})/g, '$1\n') + '\n])\n')

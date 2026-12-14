@@ -1,7 +1,7 @@
 // BB-32E integer core. The register file and PC live in the core. Only the
 // debugger reaches them, through a window above RAM and flash.
 export const REGS = 0x20000,
-  ENTRY = 0x100,
+  ENTRY = 0,
   /** Flash is mapped above the 64 KiB of RAM. It executes in place and ignores writes. */
   ROM = 0x10000,
   ROM_SIZE = 0x10000

@@ -38,7 +38,7 @@ const grades = [
   { shadow: -96, highlight: 109, chroma: 2.75, lift: -0.12, gamma: 1.2 },
 ]
 export function gradedPalette(r: Uint8Array, world = r[M.world] & 3) {
-  const output = r.slice(M.palette, M.ticks)
+  const output = r.slice(M.palette, M.palette + 96)
   const rotation = (r[M.hue + world] * 360) / 256
   if (!world && !rotation) return output
   const grade = grades[world]

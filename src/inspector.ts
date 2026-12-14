@@ -57,25 +57,25 @@ const channels = ['Red', 'Green', 'Blue']
 const deviceNames = [
   'Clock',
   'Blink',
-  'Length',
   'Stress',
   'Pressure',
   'Scan row',
   'Panel',
   'Scan data',
   'Sound',
-  'Accent',
-  'Text hold',
   'Inspector',
   'Address low',
   'Address high',
   'Pointer X',
   'Pointer Y',
   'Sweep',
-  'Caret',
 ]
 const fields: Record<number, string> = {
   [M.speed]: 'Typing interval',
+  [M.length]: 'Line length',
+  [M.caret]: 'Caret',
+  [M.hold]: 'Text hold',
+  [M.tint]: 'Accent',
   ...registerLabels,
   [M.loop]: 'Repeat bar',
   [M.beat]: 'Step',
@@ -90,7 +90,7 @@ const fields: Record<number, string> = {
 }
 const regionOf = (a: number) => regions.filter(([addr]) => addr <= a).at(-1)!
 const colorBase = (a: number) => a - ((a - M.palette) % 3)
-const isColor = (a: number) => a >= M.palette && a < M.ticks
+const isColor = (a: number) => a >= M.palette && a < M.palette + 96
 /** The core's register window: x0 to x15, then the PC, four bytes each. */
 const isReg = (a: number) => a >= REGS && a < REGS + 68
 const PC_ADDR = REGS + 64
@@ -431,21 +431,21 @@ export class Inspector {
               // Memory, in address order. The core, SND, the amp, the
               // crystal and the regulator have their own inspectors.
               [
-                M.world,
-                M.layout,
-                M.string,
-                M.name,
-                M.palette,
-                M.ticks,
-                M.tint,
                 M.code,
                 M.variables,
-                0x180,
-                M.font,
+                M.stack,
+                M.ticks,
+                M.layout,
                 M.faults,
+                M.string,
+                M.name,
                 M.terminal,
+                M.tint,
                 M.linkTable,
+                M.font,
                 M.screen,
+                M.world,
+                M.palette,
                 M.video,
                 M.icon,
                 M.mirror,
@@ -613,7 +613,7 @@ export class Inspector {
     if (this.tab !== 4) this.showPreview()
     if (this.tab === 1) {
       const idx = this.selectedColor(),
-        ink = cssColors(r.subarray(M.palette, M.ticks))
+        ink = cssColors(r.subarray(M.palette, M.palette + 96))
       each('#swatches button', (el, i) => {
         el.style.background = ink[i]
         el.setAttribute('aria-label', 'Color ' + i)

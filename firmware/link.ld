@@ -1,6 +1,6 @@
 MEMORY {
-  RESET (rx) : ORIGIN = 0x100, LENGTH = 0x20
-  VARS (rw)  : ORIGIN = 0x120, LENGTH = 0x60
+  RESET (rx) : ORIGIN = 0x0, LENGTH = 0x20
+  VARS (rw)  : ORIGIN = 0x20, LENGTH = 0x60
   FLASH (rx) : ORIGIN = 0x10000, LENGTH = 0x8000
 }
 ENTRY(_reset)

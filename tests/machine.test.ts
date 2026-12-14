@@ -112,9 +112,9 @@ test('a scene bit changes the rendered palette without rewriting the source colo
     return pixels
   }
   const initial = image(0)
-  const palette = m.ram.slice(M.palette, M.ticks)
+  const palette = m.ram.slice(M.palette, M.palette + 96)
   m.write(M.world, m.ram[M.world] ^ 1)
-  assert.deepEqual(m.ram.slice(M.palette, M.ticks), palette)
+  assert.deepEqual(m.ram.slice(M.palette, M.palette + 96), palette)
   assert.notDeepEqual(gradedPalette(m.ram), palette)
   assert.notDeepEqual(image(0), initial)
   for (const [i, flags] of recipes.entries()) {
@@ -210,7 +210,7 @@ test('registers and faults sit off the bus, where only the debugger reaches them
   assert.match(m.fault, /Trap/)
 })
 
-test('a sagging rail flips bits in scenery, text and the address line, and SND only when asked', () => {
+test('a sagging rail flips bits in what the display reads, and SND only when asked', () => {
   const m = new Machine()
   m.ram[M.length] = 12
   const before = m.ram.slice()
@@ -222,9 +222,12 @@ test('a sagging rail flips bits in scenery, text and the address line, and SND o
   const changed = [...m.ram.keys()].filter((i) => m.ram[i] !== before[i])
   const within = (i: number, a: number, b: number) => i >= a && i < b
   assert.ok(changed.some((i) => within(i, M.video, M.icon)))
-  assert.ok(changed.some((i) => within(i, M.screen, M.video)))
+  assert.ok(changed.some((i) => within(i, M.screen, M.screen + 0x500)))
   assert.ok(changed.some((i) => within(i, M.terminal, M.terminal + 12)))
-  assert.ok(changed.every((i) => within(i, M.video, M.icon) || within(i, M.screen, M.video) || within(i, M.terminal, M.terminal + 12)))
+  for (const [a, b] of [[M.font, M.screen], [M.palette, M.palette + 96], [M.icon, M.mirror]])
+    assert.ok(changed.some((i) => within(i, a, b)))
+  const regions = [[M.video, M.icon], [M.screen, M.screen + 0x500], [M.terminal, M.terminal + 12], [M.font, M.screen], [M.palette, M.palette + 96], [M.icon, M.mirror]]
+  assert.ok(changed.every((i) => regions.some(([a, b]) => within(i, a, b))))
   const snd = m.ram.slice(M.lead, M.hiss)
   for (let i = 0; i < 50; i++) m.sag(1, 0.1, rng, true)
   assert.notDeepEqual(m.ram.slice(M.lead, M.hiss), snd)

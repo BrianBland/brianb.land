@@ -1,8 +1,8 @@
-# Reset vector. The core starts at $0100 in RAM; everything else runs from flash.
+# Reset vector. The core starts at $0000 in RAM; everything else runs from flash.
 .section .reset, "ax"
 .global _reset
 _reset:
-  li sp, 0x280
+  li sp, 0x180
   lui t0, %hi(_start)
   jalr zero, %lo(_start)(t0)
 
