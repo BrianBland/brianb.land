@@ -427,20 +427,14 @@ export class Inspector {
                 M.font,
                 M.string,
                 M.name,
-                M.PC,
                 M.code,
-                0,
                 M.ticks,
-                M.lead,
-                M.level,
-                M.rate,
-                M.rail,
                 M.layout,
                 M.tint,
               ]
-                .map((a) =>
-                  button('addr', a, a === M.tint ? 'Accent' : a === M.PC ? 'PC' : regionOf(a)[1]),
-                )
+                // The core, SND, the amp, the crystal and the regulator have
+                // their own inspectors; this map is for memory.
+                .map((a) => button('addr', a, a === M.tint ? 'Accent' : regionOf(a)[1]))
                 .join('') +
               '</div>',
           ) +
