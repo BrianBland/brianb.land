@@ -371,6 +371,19 @@ export class Machine extends Core {
   }
   private fade = new Float32Array(9)
   /**
+   * SND's controls and the bits of each you'd hear go: the high bits of a
+   * level or a time, any step of a pattern, the low bits of the wave and
+   * the loop. Its playback position is left out; it's rewritten every step.
+   */
+  private static sndControls: [number, number][] = [
+    [M.lead, 0xe0], [M.bass, 0xe0], [M.pad, 0xe0], [M.attack, 0xf0], [M.swing, 0xf0],
+    [M.tone, 0xf0], [M.echo, 0xf0], [M.repeat, 0xf0], [M.delay, 0xf0], [M.mixGate, 0xff],
+    [M.tempo, 0xf0], [M.pattern, 0xff], [M.loop, 0x0f],
+  ]
+  private static sndVoice: [number, number][] = [
+    [M.pitch, 0xf0], [M.wave, 0x03], [M.tail, 0xf0], [M.level, 0xe0], [M.pan, 0xf0],
+  ]
+  /**
    * Below the rail's comfortable level, memory starts to forget: bits flip
    * at random, faster the deeper the sag. Depth runs from 0 (healthy) to 1
    * (well into a brownout). The scenery heals at the next scene, the text
@@ -389,10 +402,8 @@ export class Machine extends Core {
       [M.font, M.screen - M.font, 4, 0x3f],
       [M.palette, 96, 2, 0xff],
       [M.icon, 256, 3, 0x9f],
-      // SND: its mixer and rhythm controls, the score, and the voice and amp.
-      [M.lead, snd ? M.harmony - M.lead : 0, 10, 0xff],
+      // SND: its score; its controls and voice follow below.
       [M.harmony, snd ? M.pitch - M.harmony : 0, 10, 0xff],
-      [M.pitch, snd ? M.hiss - M.pitch : 0, 4, 0xff],
     ]
     parts.forEach(([start, size, rate, mask], k) => {
       if (size <= 0) return
@@ -403,6 +414,15 @@ export class Machine extends Core {
         this.write(at, r[at] ^ (1 << bits[Math.floor(rng() * bits.length)]))
       }
     })
+    if (!snd) return
+    for (const [k, list, rate] of [[7, Machine.sndControls, 10], [8, Machine.sndVoice, 4]] as const) {
+      this.fade[k] = Math.min(this.fade[k] + depth * dt * rate, 200)
+      for (; this.fade[k] >= 1; this.fade[k]--) {
+        const [at, mask] = list[Math.floor(rng() * list.length)]
+        const bits = [0, 1, 2, 3, 4, 5, 6, 7].filter((b) => mask & (1 << b))
+        this.write(at, r[at] ^ (1 << bits[Math.floor(rng() * bits.length)]))
+      }
+    }
   }
   scar(x: number, y: number, amount: number) {
     const col = Math.min(COLS - 1, Math.floor(Math.max(0, x) * COLS))
