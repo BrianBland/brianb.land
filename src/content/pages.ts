@@ -5,14 +5,22 @@
 // Body markup: [label](target) is a link to another entry's path. A blank
 // line is a paragraph break.
 //
-// A few pages also poke RAM when they open. They are the easter eggs, and
-// /ls lists them along with everything else in flash.
-import { architecture, recipes } from '../landscape.ts'
+// A few pages also run a command when they open: a routine in the firmware's
+// ROM that changes the machine. They are the easter eggs, and /ls lists them
+// along with everything else in flash.
 
 /** Device entries ask the host to act: their body names the action. */
 export type Kind = 'page' | 'external' | 'device'
-/** Address and byte pairs the firmware writes when a page opens. */
-export type Poke = [number, number]
+/**
+ * Firmware commands, numbered as in firmware/main.c. A page names one and an
+ * argument byte, and the firmware runs it when the page opens.
+ */
+export const Command = { scene: 1, storm: 2, fog: 3, clear: 4, time: 5, lapse: 6 } as const
+/** Scene presets in ROM: the four worlds, then two built-up valleys. */
+export const Preset = { alpine: 0, dunes: 1, harbor: 2, caldera: 3, city: 4, keep: 5 } as const
+/** Clock rates for the lapse command, in minutes a second. 1 is real time. */
+export const Lapse = { real: 1, fast: 6, faster: 30 } as const
+export type Run = [command: number, argument: number]
 export type Entry = {
   /** Internal pages are routed by path. Other entries are only link targets. */
   path: string
@@ -21,48 +29,21 @@ export type Entry = {
   /** Page text, or the destination URL of an external link. */
   body: string
   description?: string
-  pokes?: Poke[]
+  run?: Run
   /** Left out of the directory listing. */
   hidden?: boolean
   /** An easter egg: listed by /ls, but kept out of the sitemap. */
   egg?: boolean
 }
 
-// RAM addresses for pokes. These mirror src/machine.ts, which imports this file.
-const at = {
-  roof: 0x40,
-  world: 0x50,
-  seed: 0x51,
-  height: 0x53,
-  width: 0x54,
-  sky: 0x56,
-  hour: 0x2e8,
-  minute: 0x2e9,
-  timelapse: 0x2eb,
-  rain: 0x2ec,
-  fog: 0x2ed,
-  weather: 0x2ef,
-  rainTarget: 0x2f4,
-  fogTarget: 0x2f5,
-  windTarget: 0x2f6,
-}
-const scene = (world: number, arch = architecture[world]): Poke[] => [
-  [at.world, recipes[world]],
-  [at.height, 64],
-  [at.width, 64],
-  [at.sky, 0x88],
-  ...arch.map((v, i): Poke => [at.roof + i, v]),
-]
-const time = (hour: number, minute = 0): Poke[] => [
-  [at.hour, hour],
-  [at.minute, minute],
-]
-const egg = (path: string, title: string, body: string, pokes: Poke[] = [], hidden = false): Entry => ({
+/** Time of day as the time command's argument: hour, then tens of minutes. */
+const time = (hour: number, minute = 0): Run => [Command.time, (hour << 3) | (minute / 10)]
+const egg = (path: string, title: string, body: string, run?: Run, hidden = false): Entry => ({
   path,
   kind: 'page',
   title: title + ' — brianb.land',
   body: body + '\n\n[home](/)',
-  pokes,
+  run,
   hidden,
   egg: true,
 })
@@ -79,7 +60,7 @@ const projects = [
   ['mach205', 'Fastest SLH-DSA on Earth.'],
   ['base', 'Lead blockchain engineer.'],
   ['distribution', 'Docker registry. Original author.'],
-  ['wtf', 'Watch Token Flows.'],
+  ['wtf', 'Watch Token Flows. DeFi browser.'],
   ['shor-thing', 'A Q-day primer.'],
   ['fossil', 'Archival EVM state.'],
   ['basescope', 'Base fee TUI.'],
@@ -168,32 +149,23 @@ This page runs on BB-32E, a 32-bit RISC-V computer with 64 KiB of RAM. Its firmw
   // Nothing links to these. /ls finds them.
   egg('/sudo', 'sudo', 'brian is not in the sudoers file. This incident will be reported.'),
   egg('/teapot', '418', "418 I'm a teapot. BB-32E does not brew coffee, though it can run warm."),
-  egg('/rm -rf', 'rm', 'Permission denied. Flash is read only, and so is the glass. Mostly.', [], true),
-  egg('/storm', 'storm', 'Barometer falling.', [
-    [at.rainTarget, 235],
-    [at.windTarget, 120],
-    [at.weather, 3],
-  ]),
-  egg('/fog', 'fog', 'Fog rolling in.', [
-    [at.fogTarget, 225],
-    [at.rainTarget, 0],
-  ]),
-  egg('/clear', 'clear', 'Skies clearing.', [
-    [at.rainTarget, 0],
-    [at.fogTarget, 0],
-    [at.weather, 1],
-  ]),
+  egg('/rm -rf', 'rm', 'Permission denied. Flash is read only, and so is the glass. Mostly.', undefined, true),
+  egg('/storm', 'storm', 'Barometer falling.', [Command.storm, 0]),
+  egg('/fog', 'fog', 'Fog rolling in.', [Command.fog, 0]),
+  egg('/clear', 'clear', 'Skies clearing.', [Command.clear, 0]),
   egg('/dawn', 'dawn', 'Rise and shine.', time(5, 50)),
   egg('/noon', 'noon', 'High noon.', time(12)),
   egg('/dusk', 'dusk', 'Golden hour.', time(18, 20)),
   egg('/midnight', 'midnight', 'Lights out, mostly.', time(0)),
-  egg('/timelapse', 'timelapse', 'Six hours a minute. Click the clock to stop.', [[at.timelapse, 6]]),
-  egg('/alpine', 'Alpine', 'Alpine.', scene(0)),
-  egg('/dunes', 'Dunes', 'Dunes.', scene(1)),
-  egg('/harbor', 'Harbor', 'Harbor.', scene(2)),
-  egg('/caldera', 'Caldera', 'Caldera.', scene(3)),
-  egg('/city', 'city', 'Permits approved. The valley is no longer quiet.', scene(0, [0xa0, 72, 64, 0xcd])),
-  egg('/keep', 'keep', 'A city of spires above the lake.', scene(0, [0xce, 120, 84, 0x6a])),
+  egg('/timelapse', 'timelapse', 'Six hours a minute. Click the clock for faster.', [Command.lapse, Lapse.fast]),
+  egg('/hyperlapse', 'hyperlapse', 'A day every 48 seconds.', [Command.lapse, Lapse.faster]),
+  egg('/realtime', 'realtime', 'Back to the wall clock.', [Command.lapse, Lapse.real]),
+  egg('/alpine', 'Alpine', 'Alpine.', [Command.scene, Preset.alpine]),
+  egg('/dunes', 'Dunes', 'Dunes.', [Command.scene, Preset.dunes]),
+  egg('/harbor', 'Harbor', 'Harbor.', [Command.scene, Preset.harbor]),
+  egg('/caldera', 'Caldera', 'Caldera.', [Command.scene, Preset.caldera]),
+  egg('/city', 'city', 'Permits approved. The valley is no longer quiet.', [Command.scene, Preset.city]),
+  egg('/keep', 'keep', 'A city of spires above the lake.', [Command.scene, Preset.keep]),
 ]
 
 // The directory listing is the store's own table of contents. The usual

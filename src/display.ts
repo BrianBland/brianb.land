@@ -3,6 +3,7 @@ import { weather } from './weather.ts'
 import { Repaint } from './repaint.ts'
 import { sky } from './sky.ts'
 import { Machine, M, Event, LINE_MAX, SCREEN_SIZE } from './machine.ts'
+import { Lapse } from './content/pages.ts'
 import { landscape, random, type Extras } from './landscape.ts'
 import { daylight, gradeForDay, gradeKey, daySky, windows, skyPath, Weather, type Daylight } from './environment.ts'
 
@@ -625,12 +626,15 @@ export class Display {
         ctx.fillRect(Math.round(w - 3 * s), Math.round(y), Math.max(1, Math.round(s)), Math.round(bar))
       }
       // The status corner: music, a new landscape and the clock, drawn from
-      // font RAM like everything else. A timelapse adds a fast-forward mark.
-      const fast = r[M.timelapse] > 1
+      // font RAM like everything else. A timelapse adds one fast-forward
+      // chevron, and a faster one two.
+      const rate = r[M.timelapse]
+      const fast = rate > 1
+      const chevrons = rate >= Lapse.faster ? ' >>' : fast ? ' >' : ''
       const items: [string, 'music' | 'shuffle' | 'clock', string][] = [
         [String.fromCharCode(NOTE), 'music', ink[this.music ? 13 : 5]],
         [String.fromCharCode(DIE), 'shuffle', ink[r[M.auto] ? 11 : 6]],
-        [this.clock + (fast ? ' >>' : ''), 'clock', ink[fast ? 13 : page ? 11 : 9]],
+        [this.clock + chevrons, 'clock', ink[fast ? 13 : page ? 11 : 9]],
       ]
       const width = items.reduce((n, [t]) => n + t.length * 8 + 8, -8)
       const margin = Math.max(3, Math.round(Math.min(this.frame.width, this.frame.height) * 0.035)) * scale

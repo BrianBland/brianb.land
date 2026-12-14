@@ -12,9 +12,9 @@ export const LINK_START = 1,
 //   0  u8   entry count
 //   1  u8   index of the not-found page
 //   2  u16  reserved
-//   4  entries, 10 bytes each: u16 path, u16 body, u16 title, u16 pokes, u8 kind, u8 0
-//   …  NUL-terminated strings, and poke lists: a count, then address low,
-//      address high and value for each
+//   4  entries, 10 bytes each: u16 path, u16 body, u16 title, u8 command,
+//           u8 argument, u8 kind, u8 0
+//   …  NUL-terminated strings
 export function encodeStore() {
   const bytes: number[] = [entries.length, resolve('/404'), 0, 0]
   const header = bytes.length
@@ -57,12 +57,7 @@ export function encodeStore() {
     put16(k, string(ascii(entry.path)))
     put16(k + 2, string(body))
     put16(k + 4, string(ascii(entry.title.replace('—', '-'))))
-    if (entry.pokes?.length) {
-      const list = bytes.length
-      bytes.push(entry.pokes.length)
-      for (const [address, value] of entry.pokes) bytes.push(address & 255, address >> 8, value & 255)
-      put16(k + 6, list)
-    }
+    if (entry.run) [bytes[k + 6], bytes[k + 7]] = entry.run
     bytes[k + 8] = kinds[entry.kind]
   })
   if (bytes.length > 0x8000) throw new Error('Page store overflow')

@@ -45,7 +45,8 @@ static const u8 *field(u8 i, u8 which) {
 #define PATH(i) field(i, 0)
 #define BODY(i) field(i, 1)
 #define KIND(i) (entry(i)[8])
-#define POKES(i) (entry(i)[6] | entry(i)[7] << 8)
+#define COMMAND(i) (entry(i)[6])
+#define ARGUMENT(i) (entry(i)[7])
 
 /** The routed entry for a path, or the not-found page. */
 static u8 lookup(const u8 *path) {
@@ -77,12 +78,64 @@ static void address(void) {
   home_name = 0;
 }
 
-/** Some pages change the machine when they open: a list of address, byte pairs. */
-static void poke(u8 i) {
-  u16 at = POKES(i);
-  if (!at) return;
-  const u8 *p = STORE + at;
-  for (u8 k = *p++; k; k--, p += 3) REG(p[0] | p[1] << 8) = p[2];
+// ---------------------------------------------------------------- commands
+//
+// Some pages run a command when they open. The page store names it and one
+// argument byte; the routines live here, in ROM.
+
+/** Scene presets: world flags, then form, height, width and spread for the
+ *  buildings. The four worlds, then a city in the valley and a keep. */
+static const u8 presets[][5] = {
+  {0xcc, 0x00, 0, 64, 0x00},    // Alpine: wilderness
+  {0x09, 0x11, 36, 150, 0x58},  // Dunes: low, wide and domed
+  {0x8a, 0xa0, 64, 64, 0xcd},   // Harbor: skyline with setbacks and masts
+  {0x9b, 0xce, 110, 84, 0x66},  // Caldera: tiered spires on the flanks
+  {0xcc, 0xa0, 72, 64, 0xcd},   // city: Harbor's skyline in Alpine
+  {0xcc, 0xce, 120, 84, 0x6a},  // keep: spires above the lake
+};
+
+static void scene(u8 preset) {
+  const u8 *p = presets[preset];
+  WORLD = p[0];
+  for (u8 k = 0; k < 4; k++) ROOF[k] = p[k + 1];
+  HEIGHT = WIDTH = 64;
+  SKY = 0x88;
+}
+
+static void storm(void) {
+  RAIN_TO = 235;
+  WIND_TO = 120;
+  WEATHER = 3;
+}
+
+static void fog(void) {
+  FOG_TO = 225;
+  RAIN_TO = 0;
+}
+
+static void clear(void) {
+  RAIN_TO = FOG_TO = 0;
+  WEATHER = 1;
+}
+
+/** Set the clock: the hour, then tens of minutes in the low three bits. */
+static void set_time(u8 at) {
+  u8 tens = at & 7;
+  HOUR = at >> 3;
+  MINUTE = (tens << 3) + (tens << 1);
+  SECOND = 0;
+}
+
+static void command(u8 i) {
+  u8 arg = ARGUMENT(i);
+  switch (COMMAND(i)) {
+  case CMD_SCENE: scene(arg); break;
+  case CMD_STORM: storm(); break;
+  case CMD_FOG: fog(); break;
+  case CMD_CLEAR: clear(); break;
+  case CMD_TIME: set_time(arg); break;
+  case CMD_LAPSE: LAPSE = arg; break;
+  }
 }
 
 /** Follow a link or a request to entry i. */
@@ -100,7 +153,7 @@ static void open(u8 i) {
   }
   // A missing page keeps the path that was asked for.
   if (i != STORE[1]) copy(REQUEST, PATH(i), REQUEST_MAX);
-  poke(i);
+  command(i);
   opened = 1;
   PAGE = i;
   // A missing page looks like home, with the stray path on the address line.

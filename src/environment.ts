@@ -13,7 +13,8 @@ const smooth = (a: number, b: number, x: number) => {
 /**
  * A clock that keeps local time until someone sets it, and can run fast.
  * Timelapse 0 stops the clock, 1 is real time and n > 1 runs n minutes per second,
- * so 6 shows a whole day in four minutes.
+ * so 6 shows a whole day in four minutes and 30 in 48 seconds. Dropping back
+ * to real time from a timelapse rejoins the browser's clock.
  */
 export class Clock {
   seconds: number
@@ -21,6 +22,7 @@ export class Clock {
   date: Date
   private written = -1
   private dated = -1
+  private rate = 1
   constructor(date = new Date()) {
     this.seconds = date.getHours() * 3600 + date.getMinutes() * 60 + date.getSeconds()
     this.date = new Date(date.getFullYear(), date.getMonth(), date.getDate())
@@ -34,6 +36,8 @@ export class Clock {
     r[M.second] = now.getSeconds()
   }
   advance(r: Uint8Array, dt: number) {
+    if (this.rate > 1 && r[M.timelapse] === 1) this.resync(r)
+    this.rate = r[M.timelapse]
     // An edit to the hour, minute or second register sets the clock.
     const set = r[M.hour] * 3600 + r[M.minute] * 60 + r[M.second]
     if (this.written >= 0 && set !== this.written) this.seconds = set % 86400

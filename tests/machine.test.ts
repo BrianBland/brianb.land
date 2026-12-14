@@ -3,6 +3,7 @@ import { landscape, architecture } from '../src/landscape.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { M, Machine, title, recipes, COLS, cString, worlds } from '../src/machine.ts'
+import { Clock } from '../src/environment.ts'
 
 const line = (m: Machine) => cString(m.ram, M.terminal)
 const run = (m: Machine, frames: number) => {
@@ -169,4 +170,17 @@ test('architecture registers raise buildings only where the scene asks for them'
   const m = new Machine()
   m.setScene(3, 1)
   assert.deepEqual(Array.from(m.ram.subarray(M.roof, M.roof + 4)), architecture[3])
+})
+
+test('a timelapse runs the clock fast, and real time rejoins the wall clock', () => {
+  const r = new Machine().ram
+  const clock = new Clock(new Date(2026, 0, 1, 3, 0, 0))
+  r[M.timelapse] = 30
+  clock.advance(r, 0)
+  clock.advance(r, 2)
+  assert.equal(r[M.hour], 4) // 30 minutes a second for two seconds
+  r[M.timelapse] = 1
+  clock.advance(r, 0)
+  const now = new Date()
+  assert.equal(r[M.hour], now.getHours())
 })

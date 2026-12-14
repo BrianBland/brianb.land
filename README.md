@@ -12,11 +12,11 @@ The address line is the URL. Every page has a real path, such as `/about` or `/p
 
 Page text lives in [pages.ts](src/content/pages.ts). The build encodes it into the flash page store and also prerenders each page as plain HTML in `dist/<path>/index.html`, so search engines, link previews and screen readers get real text. The same HTML is mirrored live into the page for assistive technology. Its links and the footer's fallback buttons stay out of the tab order while the console has the keyboard.
 
-The address line always ends in `/`, ready for a path. When it changes on its own the block cursor walks to each wrong run, backspaces it and types the replacement, one cell at a time. External links have paths too: `/github`, `/linkedin`, `/x` and `/source` open in a new tab when typed, and redirect when loaded directly. `/email` opens a message to contact@brianb.land. A few pages are easter eggs that poke the machine as they open. `/ls` lists most of what is in flash, and so do `/dir`, `/tree`, `/sitemap` and the usual flags.
+The address line always ends in `/`, ready for a path. When it changes on its own the block cursor walks to each wrong run, backspaces it and types the replacement, one cell at a time. External links have paths too: `/github`, `/linkedin`, `/x` and `/source` open in a new tab when typed, and redirect when loaded directly. `/email` opens a message to contact@brianb.land. A few pages are easter eggs that run a command from the firmware's ROM as they open: `/storm`, `/fog` and `/clear` change the weather, `/dawn`, `/noon`, `/dusk` and `/midnight` set the clock, `/timelapse`, `/hyperlapse` and `/realtime` set its speed, and each world's name loads its scene. `/ls` lists most of what is in flash, and so do `/dir`, `/tree`, `/sitemap` and the usual flags.
 
 ## Time and weather
 
-The machine keeps the browser's local time. Evening lights windows one by one and their reflections smear across the water, day lifts the palette and hides the stars, and dawn and dusk warm the horizon. The sun and moon cross the sky and set behind the hills, and the stars turn westward with the hour. Rain, fog, wind and storms drift on their own. The sound comes from SND's noise channel, driven by the firmware through three registers: HISS for rain and droplets, GUST for wind, and SFX for one-shot thunder and a foghorn in a foggy harbor. The firmware also decides when lightning strikes and fires the thunder later the farther away it was. The noise shares SND's bus with the music, so the mix gate, amplifier, speaker faults and brownouts all reach it. Click the clock in the corner to run six hours a minute, and again to return to real time. Set the time in the RTC inspector, and rain or fog in SCENE.
+The machine keeps the browser's local time. Evening lights windows one by one and their reflections smear across the water, day lifts the palette and hides the stars, and dawn and dusk warm the horizon. The sun and moon cross the sky and set behind the hills, and the stars turn westward with the hour. Rain, fog, wind and storms drift on their own. The sound comes from SND's noise channel, driven by the firmware through three registers: HISS for rain and droplets, GUST for wind, and SFX for one-shot thunder and a foghorn in a foggy harbor. The firmware also decides when lightning strikes and fires the thunder later the farther away it was. The noise shares SND's bus with the music, so the mix gate, amplifier, speaker faults and brownouts all reach it. Click the clock in the corner to run six hours a minute (one chevron), again for a day every 48 seconds (two), and again to return to real time. Set the time in the RTC inspector, and rain or fog in SCENE.
 
 ## Architecture
 
@@ -109,7 +109,7 @@ Tap the crystal or its traces to disturb CPU speed, animation timing, tempo and 
 | 02DB–02DC | Amplifier level and stereo balance |
 | 02DD–02DF | SND noise channel: rain hiss, wind gust, and one-shot effects (bit 7 thunder, bit 6 foghorn, bits 5–0 thunder distance), cleared once played |
 | 02E0–02E5 | Clock rate, drift, voltage, ripple, transient clock drift and transient voltage sag |
-| 02E8–02EB | RTC hour, minute and second, and timelapse (0 stops, 1 is real time, n runs n minutes per second). Writing any of them sets the clock. |
+| 02E8–02EB | RTC hour, minute and second, and timelapse (0 stops, 1 is real time, n runs n minutes per second). Writing any of them sets the clock, and dropping from a timelapse to 1 rejoins the wall clock. |
 | 02EC–02EF | Rain, fog and wind, and weather flags: bit 0 lets the firmware drift the weather, bit 1 is a storm |
 | 02F0–02F6 | Weather random state, then rain, fog and wind targets |
 | 02F7 | Lightning: the firmware writes a strike's distance, and the display clears it once drawn |
@@ -126,7 +126,7 @@ Tap the crystal or its traces to disturb CPU speed, animation timing, tempo and 
 | 1000–DBFF | Indexed landscape pixels |
 | DC00–FFFF | 128 × 72 RGB332 board feedback |
 | 10000–17FFF | Flash: firmware code, executed in place. Stores trap. |
-| 18000– | Flash: page store. A count, the not-found entry, then ten-byte entries (path, body, title and poke list offsets, kind) and NUL-terminated strings. A poke list is a count and then address and value triples the firmware writes when the page opens. Links are encoded as 01, entry index, label, 02. |
+| 18000– | Flash: page store. A count, the not-found entry, then ten-byte entries (path, body and title offsets, a command and its argument, kind) and NUL-terminated strings. The command, if any, is a firmware routine the page runs when it opens: a scene preset, weather, a time of day or a clock speed. Links are encoded as 01, entry index, label, 02. |
 
 A value of `40` hex in either scale byte gives 1× size. Try `FF` in `$0053` for towering mountains or in `$0054` for wide harbor buildings. Automated scenes only use height bytes 57–71 and width bytes 53–76 in decimal.
 

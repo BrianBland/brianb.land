@@ -29,9 +29,17 @@ typedef unsigned int u32;
 enum { SFX_THUNDER = 0x80, SFX_HORN = 0x40 }; // bits 5-0: thunder distance
 
 // Scenery
+#define ROOF BUF(0x40) // architecture: form, height, width, spread
 #define WORLD REG(0x50)
+#define HEIGHT REG(0x53)
+#define WIDTH REG(0x54)
+#define SKY REG(0x56)
 
 // Real-time clock and weather
+#define HOUR REG(0x2e8)
+#define MINUTE REG(0x2e9)
+#define SECOND REG(0x2ea)
+#define LAPSE REG(0x2eb) // 0 stopped, 1 real time, n > 1 minutes a second
 #define RAIN REG(0x2ec)
 #define FOG REG(0x2ed)
 #define WIND REG(0x2ee)
@@ -79,5 +87,7 @@ enum { K_BACKSPACE = 8, K_TAB = 9, K_BACKTAB = 11, K_ENTER = 13, K_UP = 17, K_DO
 // Page store in flash
 #define STORE ((const u8 *)0x18000)
 enum { KIND_PAGE = 0, KIND_EXTERNAL = 1, KIND_HARDWARE = 2 };
+// Commands a page can run when it opens. Mirrored in src/content/pages.ts.
+enum { CMD_SCENE = 1, CMD_STORM, CMD_FOG, CMD_CLEAR, CMD_TIME, CMD_LAPSE };
 #define LINK_START 1
 #define LINK_END 2

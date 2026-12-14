@@ -11,6 +11,9 @@
     // Serve /about from about/index.html without redirecting to /about/.
     "html_handling": "drop-trailing-slash"
   },
+  // Workers Logs and metrics in the dashboard. Visitor analytics come from
+  // Cloudflare Web Analytics, which injects its beacon at the edge.
+  "observability": { "enabled": true },
   // Attach the domain once its zone is on this Cloudflare account:
   "routes": [{ "pattern": "brianb.land", "custom_domain": true }]
 }

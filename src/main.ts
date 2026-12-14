@@ -2,6 +2,7 @@ import './style.css'
 import { Synth } from './audio.ts'
 import { Interference } from './interference.ts'
 import { M, Machine, Key } from './machine.ts'
+import { Lapse } from './content/pages.ts'
 import { Display } from './display.ts'
 import { Board } from './board.ts'
 import { Glass } from './glass/glass.ts'
@@ -170,12 +171,10 @@ function shuffle() {
   if (glass.mode !== 0) return
   display.reroll(timing.time, motion.matches)
 }
-/** Real time, or six hours a minute. Returning to real time rejoins the browser's clock. */
+/** Real time, then six hours a minute, then a day every 48 seconds, then real time again. */
 function timelapse() {
-  if (r[M.timelapse] > 1) {
-    r[M.timelapse] = 1
-    clock.resync(r)
-  } else r[M.timelapse] = 6
+  const rate = r[M.timelapse]
+  r[M.timelapse] = rate < Lapse.fast ? Lapse.fast : rate < Lapse.faster ? Lapse.faster : Lapse.real
   machine.consoleRevision++
 }
 function overPrompt(x: number, y: number) {

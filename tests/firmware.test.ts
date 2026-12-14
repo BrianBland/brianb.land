@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { M, Machine, Event, Out, Key, cString, title } from '../src/machine.ts'
 import { entries, resolve } from '../src/content/pages.ts'
+import { architecture, recipes } from '../src/landscape.ts'
 
 const run = (m: Machine, frames: number) => {
   for (let i = 0; i < frames; i++) {
@@ -228,14 +229,26 @@ test('long pages scroll within their total height', () => {
   assert.ok(links(m).every((l) => l.row < 6))
 })
 
-test('easter eggs poke RAM, and /ls lists every path in flash', () => {
+test('easter eggs run commands from ROM, and /ls lists every path in flash', () => {
   const m = boot('/storm')
   const r = m.ram
   assert.equal(r[M.rainTarget], 235)
   assert.equal(r[M.weather], 3)
-  request(m, '/harbor')
+  // The firmware's scene presets match the host's defaults for each world.
+  for (const [i, world] of ['/alpine', '/dunes', '/harbor', '/caldera'].entries()) {
+    request(m, world)
+    run(m, 12)
+    assert.equal(r[M.world], recipes[i], world)
+    assert.deepEqual([...r.subarray(M.roof, M.roof + 4)], architecture[i], world)
+  }
+  request(m, '/dusk')
   run(m, 12)
-  assert.equal(r[M.world], 0x8a)
+  assert.deepEqual([r[M.hour], r[M.minute]], [18, 20])
+  for (const [path, rate] of [['/timelapse', 6], ['/hyperlapse', 30], ['/realtime', 1]] as const) {
+    request(m, path)
+    run(m, 12)
+    assert.equal(r[M.timelapse], rate, path)
+  }
   request(m, '/ls')
   run(m, 40)
   const lines = boot('/ls', 40, 60)
