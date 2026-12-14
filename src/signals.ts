@@ -1,5 +1,5 @@
 import type { Part } from './board.ts'
-// Exposed contacts follow the RAM order from M.drop through M.modP.
+// Exposed contacts follow the fault order from F.drop through F.modP.
 export const ports = {
   signal: 85,
   return: 86,

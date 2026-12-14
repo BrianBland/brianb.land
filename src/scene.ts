@@ -1,7 +1,7 @@
 import { sequencerMarkup } from './sequencer.ts'
 import { clockScale, volts, type Timing } from './timing.ts'
 import { waves, tuning, decay, tempo, attack, swing, balance, delayBeats } from './audio.ts'
-import { hex, M, worlds } from './machine.ts'
+import { F, hex, M, PROBE, worlds } from './machine.ts'
 import { horizontalScale, verticalScale, roofWaves } from './landscape.ts'
 
 export const flagLabels = ['Water', 'Forest', 'Snow', 'Relief', 'Moon', 'Aurora', 'ID 1', 'ID 0']
@@ -226,7 +226,8 @@ const banks = {
       bits: weights,
       decode: (v: number) => clockScale(v).toFixed(2) + '×',
     },
-    { address: M.drift, label: 'Drift', bits: weights, decode: depth },
+    { address: PROBE + F.drift, label: 'Drift', bits: weights, decode: depth },
+    { address: PROBE + F.clockFault, label: 'Clock fault', bits: weights, decode: depth },
   ],
   power: [
     {
@@ -235,7 +236,8 @@ const banks = {
       bits: weights,
       decode: (v: number) => volts(v).toFixed(2) + ' V',
     },
-    { address: M.ripple, label: 'Ripple', bits: weights, decode: depth },
+    { address: PROBE + F.ripple, label: 'Ripple', bits: weights, decode: depth },
+    { address: PROBE + F.powerFault, label: 'Voltage sag', bits: weights, decode: depth },
   ],
 }
 export type Bank = keyof typeof banks
@@ -300,6 +302,7 @@ function set(el: Element, v: string) {
 export function renderScene(
   root: HTMLElement,
   ram: Uint8Array,
+  peek: (address: number) => number,
   selected: number,
   editing: boolean,
   buffer: string,
@@ -332,7 +335,7 @@ export function renderScene(
   if (keys.hidden === editing) keys.hidden = !editing
   root.querySelectorAll<HTMLElement>('[data-register]').forEach((row, index) => {
     const { address, decode } = banks[bank][index]
-    const value = ram[address],
+    const value = peek(address),
       active = address === selected
     const group = row.closest('details')
     if (group && !group.open && !(active && editing)) return

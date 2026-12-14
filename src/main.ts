@@ -28,7 +28,7 @@ const board = new Board(machine, boardEl.getContext('2d')!, display)
 const inspector = new Inspector(machine, display, board)
 const motion = matchMedia('(prefers-reduced-motion: reduce)')
 const timing = board.timing
-const synth = new Synth(r, timing)
+const synth = new Synth(r, timing, machine.analog)
 const contact = new Interference(inspector)
 const terminal = new Console(machine)
 const clock = new Clock()
@@ -323,7 +323,9 @@ function animate(ms: number) {
   last = time
   const still = motion.matches
   contact.advance(dt)
-  const ticks = timing.advance(r, time, dt)
+  const ticks = timing.advance(r, machine.analog, time, dt)
+  // A sagging rail starts the scenery buffer forgetting, CPU or no CPU.
+  machine.sag(Math.max(0, Math.min(1, (0.75 - timing.voltage) / 0.45)), dt)
   elapsed += ticks * 60
   while (elapsed >= 1) {
     if (!board.signals.stall && !inspector.paused && !machine.fault) {

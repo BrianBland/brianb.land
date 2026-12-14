@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { M, Machine } from '../src/machine.ts'
+import { F, M, Machine } from '../src/machine.ts'
 import { Timing, supply } from '../src/timing.ts'
 import { Sequencer } from '../src/sequencer.ts'
 import { initFont, fontChars } from '../src/display.ts'
@@ -181,27 +181,28 @@ test('speaker leads interrupt output while digitizer shorts affect only the samp
       ]),
     ),
   })
-  const dry = output(r, 0.05)
+  const a = machine.analog
+  const dry = output(r, a, 0.05)
   const scoreBefore = score(r, 0)
   for (let i = 0; i < 5; i++) {
     assert.ok(contact.touch(40 * i, 20))
-    assert.equal(r[M.drop + i], 255)
-    const wet = output(r, 0.05)
+    assert.equal(a[F.drop + i], 255)
+    const wet = output(r, a, 0.05)
     assert.deepEqual(score(r, 0), scoreBefore)
     assert.deepEqual(
       Object.keys(dry).filter((key) => wet[key as keyof typeof wet] !== dry[key as keyof typeof dry]),
       [['volume'], ['damp'], [], [], []][i],
     )
-    inputSample(r, 30, 60, 0, 0.5)
+    inputSample(r, a, 30, 60, 0, 0.5)
     const input = [r[M.pointerX], r[M.pointerY], r[M.pressure]]
     assert.deepEqual(
       input.map((value, j) => value !== [30, 60, 0][j]),
       [i === 2, i === 3, i === 4],
     )
     contact.advance(2)
-    inputSample(r, 30, 60, 0, 0.5)
+    inputSample(r, a, 30, 60, 0, 0.5)
     assert.deepEqual([r[M.pointerX], r[M.pointerY], r[M.pressure]], [30, 60, 0])
-    assert.deepEqual(output(r, 0.05), dry)
+    assert.deepEqual(output(r, a, 0.05), dry)
   }
 })
 
@@ -212,7 +213,7 @@ test('the mix gate belongs to SND and never changes the amplifier or the melody'
   machine.write(M.mixGate, 0x80)
   r[M.beat] = 1
   assert.equal(mixGain(r), 0)
-  assert.equal(output(r, 0).volume, 1)
+  assert.equal(output(r, machine.analog, 0).volume, 1)
   assert.deepEqual(score(r, 1), initial)
   machine.resetSpeaker()
   assert.equal(mixGain(r), 0)
@@ -268,37 +269,40 @@ test('clock and power shorts recover in wall time even if the clock stops', () =
     targets: [],
     traces: [],
   })
-  const timing = new Timing()
-  assert.equal(timing.advance(r, 0, 1), 1)
+  const timing = new Timing(),
+    a = m.analog
+  assert.equal(timing.advance(r, a, 0, 1), 1)
   contact.inject(9, 0.2, 0.2)
-  assert.ok(timing.advance(r, 0, 1) < 1)
+  assert.ok(timing.advance(r, a, 0, 1) < 1)
   assert.equal(timing.voltage, 1)
   contact.inject(10, 0.2, 0.2)
-  assert.equal(timing.advance(r, 0, 1), 0)
+  assert.equal(timing.advance(r, a, 0, 1), 0)
   assert.ok(timing.brownout)
   for (let i = 0; i < 480; i++) contact.advance(1 / 120)
-  assert.equal(timing.advance(r, 4, 1), 1)
+  assert.equal(timing.advance(r, a, 4, 1), 1)
   assert.equal(timing.brownout, false)
   m.write(M.rate, 28)
-  assert.equal(timing.advance(r, 5, 1), 0.5)
+  assert.equal(timing.advance(r, a, 5, 1), 0.5)
   m.write(M.rail, 0)
-  assert.equal(timing.advance(r, 6, 1), 0)
+  assert.equal(timing.advance(r, a, 6, 1), 0)
   m.write(M.rail, 255)
-  assert.equal(supply(r, 7).speed, 0.5)
+  assert.equal(supply(r, a, 7).speed, 0.5)
 })
 
 test('the regulator trace preserves dips across recovery and ages them out in real time', () => {
   const timing = new Timing(),
-    r = new Machine().ram
-  timing.advance(r, 0, 0)
+    m = new Machine(),
+    r = m.ram,
+    a = m.analog
+  timing.advance(r, a, 0, 0)
   r[M.rail] = 0
-  timing.advance(r, 0.1, 0.1)
+  timing.advance(r, a, 0.1, 0.1)
   assert.equal(timing.railTrace.at(-1), 0)
   r[M.rail] = 255
-  timing.advance(r, 0.2, 0.1)
+  timing.advance(r, a, 0.2, 0.1)
   assert.equal(timing.railTrace.at(-5), 0)
   assert.equal(timing.railTrace.at(-1), 1)
-  timing.advance(r, 3.3, 0.1)
+  timing.advance(r, a, 3.3, 0.1)
   assert.ok(timing.railTrace.every((v) => v === 1))
 })
 

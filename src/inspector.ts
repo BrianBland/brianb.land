@@ -1,4 +1,4 @@
-import { hex, M, Machine, regions, worlds, REQUEST_MAX } from './machine.ts'
+import { F, hex, M, Machine, PROBE, REGS, regions, worlds, REQUEST_MAX } from './machine.ts'
 import { regNames } from './core.ts'
 import { cssColors } from './palette.ts'
 import { Sequencer } from './sequencer.ts'
@@ -80,22 +80,33 @@ const fields: Record<number, string> = {
   [M.loop]: 'Repeat bar',
   [M.beat]: 'Step',
   [M.bar]: 'Bar',
-  [M.clockFault]: 'Clock drift',
-  [M.powerFault]: 'Voltage sag',
-  [M.drop]: 'Signal loss',
-  [M.damp]: 'Speaker damping',
-  [M.modX]: 'X input fault',
-  [M.modY]: 'Y input fault',
-  [M.modP]: 'Pressure fault',
+  [PROBE + F.clockFault]: 'Clock fault',
+  [PROBE + F.powerFault]: 'Voltage sag',
+  [PROBE + F.drop]: 'Signal loss',
+  [PROBE + F.damp]: 'Speaker damping',
+  [PROBE + F.modX]: 'X input fault',
+  [PROBE + F.modY]: 'Y input fault',
+  [PROBE + F.modP]: 'Pressure fault',
 }
 const regionOf = (a: number) => regions.filter(([addr]) => addr <= a).at(-1)!
 const colorBase = (a: number) => a - ((a - M.palette) % 3)
 const isColor = (a: number) => a >= M.palette && a < M.ticks
+/** The core's register window: x0 to x15, then the PC, four bytes each. */
+const isReg = (a: number) => a >= REGS && a < REGS + 68
+const PC_ADDR = REGS + 64
+/** Step through the window an address belongs to: registers, probe or RAM. */
+const wrap = (a: number, delta: number) =>
+  isReg(a)
+    ? REGS + ((a - REGS + delta + 68 * 8) % 68)
+    : a >= PROBE
+      ? PROBE + ((a - PROBE + delta + 9 * 8) % 9)
+      : (a + delta) & 65535
 function describe(m: Machine, a: number) {
+  if (isReg(a)) return (a < PC_ADDR ? regNames[(a - REGS) >> 2] : 'pc') + ' · byte ' + (a % 4)
+  if (fields[a]) return fields[a]
+  if (a >= PROBE) return 'Probe'
   const [start, name] = regionOf(a),
     b = m.ram[a]
-  if (a < 64) return regNames[a >> 2] + ' · byte ' + (a % 4)
-  if (fields[a]) return fields[a]
   if (a === M.layout)
     return (b & 2 ? 'BGR' : 'RGB') + (b & 1 ? ' stripes' : ' triads') + ' · grille ' + (3 + (b >> 4))
   if (a >= M.hue && a < M.hue + 4)
@@ -176,12 +187,12 @@ export class Inspector {
       if (el.id === 'nominal') {
         const power = this.bank === 'power'
         machine.write(power ? M.rail : M.rate, power ? 255 : 128)
-        machine.write(power ? M.ripple : M.drift, 0)
-        machine.write(power ? M.powerFault : M.clockFault, 0)
+        machine.analog[power ? F.ripple : F.drift] = 0
+        machine.analog[power ? F.powerFault : F.clockFault] = 0
       }
       if (d.addr !== undefined) this.select(+d.addr)
       if (d.cell !== undefined) this.select((this.addr & ~31) + Number(d.cell))
-      if (d.jump !== undefined) this.select((this.addr + Number(d.jump)) & 65535)
+      if (d.jump !== undefined) this.select(wrap(this.addr, Number(d.jump)))
       const reg = el.closest<HTMLElement>('[data-register]')
       if (reg) {
         const address = Number(reg.dataset.register)
@@ -189,12 +200,12 @@ export class Inspector {
         this.select(address)
         if (el.classList.contains('reg-byte') && !close) this.pad = 'byte'
       }
-      if (d.bit !== undefined) this.edit(r[this.addr] ^ (128 >> Number(d.bit)))
+      if (d.bit !== undefined) this.edit(machine.peek(this.addr) ^ (128 >> Number(d.bit)))
       // A CPU register shows as one 32-bit word, most significant byte first.
       if (d.wbit !== undefined) {
         const n = Number(d.wbit)
         this.select((this.addr & ~3) + 3 - (n >> 3))
-        this.edit(r[this.addr] ^ (128 >> (n & 7)))
+        this.edit(machine.peek(this.addr) ^ (128 >> (n & 7)))
       }
       if (d.open !== undefined) this.navigate(entries[+d.open].path)
       if (d.key !== undefined) this.key(d.key)
@@ -279,7 +290,7 @@ export class Inspector {
           const group = row?.closest('details')
           if (group) group.open = true
           row?.scrollIntoView({ block: 'nearest' })
-        } else this.select((this.addr + delta) & 65535)
+        } else this.select(wrap(this.addr, delta))
       } else return
       e.preventDefault()
       this.update()
@@ -329,7 +340,7 @@ export class Inspector {
       (this.addr >= M.video && this.addr < M.icon)
     )
       m.ram[M.auto] = 0
-    m.write(this.addr, value)
+    m.poke(this.addr, value)
     this.onEdit()
   }
   selectedColor() {
@@ -450,7 +461,7 @@ export class Inspector {
         return group(
           'BB-32E  /  Register file',
           '<div class="registers">' +
-            regNames.map((name, i) => button('addr', i * 4, name + '<b></b>')).join('') +
+            regNames.map((name, i) => button('addr', REGS + i * 4, name + '<b></b>')).join('') +
             '</div>',
         )
     }
@@ -464,7 +475,7 @@ export class Inspector {
     this.board.ctx.canvas.style.transform = `translate(${(this.board.w / 2 - p.x) * 2}px,${(this.board.h / 2 - p.y) * 2}px) scale(2)`
     this.select(
       [
-        M.PC,
+        PC_ADDR,
         M.world,
         this.color,
         M.terminal,
@@ -565,7 +576,7 @@ export class Inspector {
     const m = this.machine,
       r = m.ram,
       a = this.addr,
-      b = r[a]
+      b = m.peek(a)
     const each = (selector: string, fn: (node: HTMLElement, i: number) => void) =>
       this.root.querySelectorAll<HTMLElement>(selector).forEach(fn)
     text($('status'), m.fault || '')
@@ -589,7 +600,7 @@ export class Inspector {
           this.tab === 8,
           matchMedia('(prefers-reduced-motion: reduce)').matches,
         )
-      renderScene(this.root, r, a, this.pad === 'byte', this.buffer, this.bank)
+      renderScene(this.root, r, (x) => m.peek(x), a, this.pad === 'byte', this.buffer, this.bank)
       return
     }
     if (this.tab !== 4) this.showPreview()
@@ -683,7 +694,7 @@ export class Inspector {
       }
     }
     // Registers are words: edit all four bytes at once.
-    const word = a < 64
+    const word = isReg(a)
     this.root.querySelector<HTMLElement>('.bits')!.hidden = word
     this.root.querySelector<HTMLElement>('.word')!.hidden = !word
     if (word) {
@@ -691,11 +702,11 @@ export class Inspector {
       each('.word-byte', (el, row) => {
         const at = base + 3 - row
         el.dataset.addr = String(at)
-        text(el, 'B' + (3 - row) + ' ' + hex(r[at]))
+        text(el, 'B' + (3 - row) + ' ' + hex(m.peek(at)))
       })
       each('[data-wbit]', (el, n) => {
         const at = base + 3 - (n >> 3),
-          on = !!(r[at] & (128 >> (n & 7)))
+          on = !!(m.peek(at) & (128 >> (n & 7)))
         text(el.querySelector('b')!, on ? '1' : '0')
         el.setAttribute('aria-label', 'Bit ' + (31 - n))
         el.setAttribute('aria-pressed', String(on))
@@ -704,7 +715,7 @@ export class Inspector {
     each('[data-addr]:not(#swatches button)', (el) => {
       const addr = Number(el.dataset.addr)
       const bank = a === M.tint ? a : regionOf(a)[0]
-      const same = el.closest('.registers') && a < 64 ? (a & ~3) === addr : addr === a
+      const same = el.closest('.registers') && isReg(a) ? (a & ~3) === addr : addr === a
       el.classList.toggle('selected', el.closest('.map') ? bank === addr : same)
     })
     text($('address'), '$' + (this.pad === 'address' ? this.buffer.padEnd(4, '_') : hex(a, 4)))

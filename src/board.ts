@@ -1,4 +1,4 @@
-import { Machine, M, hex } from './machine.ts'
+import { F, Machine, M, hex } from './machine.ts'
 import { random } from './landscape.ts'
 import { component, diaphragm, timingFace } from './components.ts'
 import { canvas, Display } from './display.ts'
@@ -468,7 +468,7 @@ export class Board {
         ctx.scale(w / 320, w / 320)
         for (let i = 0; i < 16; i++)
           for (let j = 0; j < 8; j++) {
-            ctx.fillStyle = (r[i * 4] >> j) & 1 ? mint : '#164b49'
+            ctx.fillStyle = (m.regs[i] >> j) & 1 ? mint : '#164b49'
             ctx.fillRect(87 + i * 4.4, 61 + j * 4, 3, 2.4)
           }
         ctx.font = '500 10px' + fonts
@@ -585,26 +585,27 @@ export class Board {
     }
     this.signals.highlight(ctx, this.targets)
     this.feedback.draw(ctx, r, now, this.frozen, !!r[M.view], still)
-    if (r[M.modX] || r[M.modY] || r[M.modP]) this.inputProbe(r)
+    const a = m.analog
+    if (a[F.modX] || a[F.modY] || a[F.modP]) this.inputProbe(r, a)
     this.signals.draw(ctx, still)
   }
 
-  private inputProbe(r: Uint8Array) {
+  private inputProbe(r: Uint8Array, a: Uint8Array) {
     const ctx = this.ctx,
       { w, h } = this
     const x = (r[M.pointerX] / 255) * w,
       y = (r[M.pointerY] / 255) * h
     const pressure = r[M.pressure] / 255
     ctx.save()
-    ctx.globalAlpha = Math.max(r[M.modX], r[M.modY], r[M.modP]) / 255
+    ctx.globalAlpha = Math.max(a[F.modX], a[F.modY], a[F.modP]) / 255
     ctx.strokeStyle = ctx.fillStyle = '#a8ffda'
     ctx.setLineDash([4, 5])
     ctx.beginPath()
-    if (r[M.modX]) {
+    if (a[F.modX]) {
       ctx.moveTo(x, 0)
       ctx.lineTo(x, h)
     }
-    if (r[M.modY]) {
+    if (a[F.modY]) {
       ctx.moveTo(0, y)
       ctx.lineTo(w, y)
     }

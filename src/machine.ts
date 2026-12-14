@@ -1,10 +1,27 @@
-import { Core, ENTRY, PC } from './core.ts'
+import { Core, ENTRY, REGS } from './core.ts'
 import { boot, flash } from './boot.ts'
 import { encodeStore, STORE } from './content/store.ts'
 import { architecture, recipes } from './landscape.ts'
 export { hex } from './core.ts'
+export { REGS }
+/**
+ * Physical faults: a cracked crystal, a sagging rail, a shorted contact.
+ * They aren't memory and the CPU can't reach them; the debugger reads them
+ * through a probe window, as it reads the registers through theirs.
+ */
+export const PROBE = 0x20100
+export const F = {
+  drop: 0,
+  damp: 1,
+  modX: 2,
+  modY: 3,
+  modP: 4,
+  drift: 5,
+  ripple: 6,
+  clockFault: 7,
+  powerFault: 8,
+} as const
 export const M = {
-  PC,
   roof: 0x40,
   towers: 0x41,
   blocks: 0x42,
@@ -40,11 +57,11 @@ export const M = {
   sweep: 0xf0,
   caret: 0xf1,
   hue: 0xf2,
-  drop: 0xf9,
-  damp: 0xfa,
-  modX: 0xfb,
-  modY: 0xfc,
-  modP: 0xfd,
+
+
+
+
+
   code: ENTRY,
   lead: 0x280,
   bass: 0x281,
@@ -73,11 +90,11 @@ export const M = {
   gust: 0x2de,
   sfx: 0x2df,
   rate: 0x2e0,
-  drift: 0x2e1,
+
   rail: 0x2e2,
-  ripple: 0x2e3,
-  clockFault: 0x2e4,
-  powerFault: 0x2e5,
+
+
+
   /** SND noise: patter hardness in bits 0-6, tonal in bit 7. */
   grain: 0x2e6,
   hour: 0x2e8,
@@ -191,12 +208,11 @@ export const rotations = [0, 149, 82, 136]
 export const worlds = ['Alpine', 'Dunes', 'Harbor', 'Caldera']
 export { recipes }
 export const regions = [
-  [0, 'Registers'],
+  [0, 'Spare'],
   [M.roof, 'Architecture'],
   [0x44, 'Spare'],
   [M.world, 'Landscape'],
   [M.layout, 'Panel'],
-  [M.PC, 'Program counter'],
   [M.string, 'URL'],
   [M.name, 'Name'],
   [M.palette, 'Colors'],
@@ -228,6 +244,8 @@ export const regions = [
 ] as const
 
 export class Machine extends Core {
+  /** The physical faults, indexed by F. */
+  analog = new Uint8Array(9)
   frames = 0
   videoRevision = 0
   /** Bumped by any write to the favicon. */
@@ -281,7 +299,7 @@ export class Machine extends Core {
   }
   resetSpeaker() {
     this.ram.set([96, 128], M.level)
-    this.ram.fill(0, M.drop, M.damp + 1)
+    this.analog.fill(0, F.drop, F.damp + 1)
   }
   reroll(rng = Math.random) {
     this.setScene(((this.ram[M.world] & 3) + 1 + Math.floor(rng() * 3)) % 4, Math.floor(rng() * 256))
@@ -306,6 +324,13 @@ export class Machine extends Core {
     )
     this.videoRevision++
   }
+  peek(addr: number) {
+    return addr >= PROBE && addr < PROBE + 9 ? this.analog[addr - PROBE] : super.peek(addr)
+  }
+  poke(addr: number, value: number) {
+    if (addr >= PROBE && addr < PROBE + 9) this.analog[addr - PROBE] = value
+    else super.poke(addr, value)
+  }
   write(addr: number, value: number) {
     if (addr >= M.terminal && addr < M.video && this.ram[addr] !== (value & 255)) this.consoleRevision++
     super.write(addr, value)
@@ -329,6 +354,19 @@ export class Machine extends Core {
     }
     this.lastRead = M.video + ((r[M.ticks] * 239 + r[M.row]) % (M.icon - M.video))
     r[M.scan] = r[this.lastRead]
+  }
+  private fade = 0
+  /**
+   * Below the rail's comfortable level the scenery buffer starts to forget:
+   * bits flip at random, faster the deeper the sag, until the next scene
+   * redraws it. Depth runs from 0 (healthy) to 1 (well into a brownout).
+   */
+  sag(depth: number, dt: number, rng = Math.random) {
+    this.fade = Math.min(this.fade + depth * dt * 900, 200)
+    for (; this.fade >= 1; this.fade--) {
+      const at = M.video + Math.floor(rng() * (M.icon - M.video))
+      this.write(at, this.ram[at] ^ (1 << Math.floor(rng() * 5)))
+    }
   }
   scar(x: number, y: number, amount: number) {
     const col = Math.min(COLS - 1, Math.floor(Math.max(0, x) * COLS))

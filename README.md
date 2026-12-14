@@ -40,7 +40,7 @@ Edits last until you reboot or reload.
 
 ## The machine
 
-The CPU is a small RV32E interpreter with 16 registers. The firmware runs in slices of up to 4096 instructions, and an `ecall` ends each slice and waits for the next 60 Hz frame. Invalid instructions and misaligned accesses stop the CPU.
+The CPU is a small RV32E interpreter with 16 registers. The firmware runs in slices of up to 4096 instructions, and an `ecall` ends each slice and waits for the next 60 Hz frame. Invalid instructions and misaligned accesses stop the CPU, and so does a brownout. A sagging rail also makes the landscape buffer forget bits until the next scene redraws it.
 
 The landscape is generated from a few bytes: scene flags, a seed, terrain size, and four architecture bytes for buildings. All four scenes share one 32-colour palette, and each grades it differently. The prompt and terminal colours are left alone, so the console stays green everywhere.
 
@@ -50,21 +50,20 @@ Weather runs in firmware. It drifts between spells, follows the RTC's month (sno
 
 | Hex | |
 | --- | --- |
-| 0000–003F | Debugger window onto the 16 CPU registers |
 | 0040–0043 | Architecture: roof form, height, block width, spread |
 | 0050 | Scene flags. Bits 1–0 pick Alpine, Dunes, Harbor or Caldera; bits 2–7 are aurora, moon, relief, snow, forest, water |
 | 0051–0056 | Seed, typing speed, terrain height and width, seconds between scene changes, stars and glow |
+| 0057 | Scene handoff: the firmware asks before it changes the scene, and waits for the display |
 | 005B | LCD subpixel layout and grille contrast |
-| 005C–005F | Program counter |
 | 0060, 0070 | Host name and owner name |
 | 0080–00DF | Palette, 32 RGB triplets. 16 is the prompt, 17 the terminal |
-| 00E0–00FD | Device state: clocks, cursor, glass, input, per-scene hue, transient faults |
+| 00E0–00F5 | Device state: clocks, cursor, glass, input, per-scene hue |
 | 0100–011F | Reset stub |
 | 0120–017F | Firmware variables |
 | 0180–027F | Stack |
 | 0280–02DC | SND: levels, filter, echo, tempo, chords, an 8 × 8 score, oscillator, amplifier |
 | 02DD–02DF | SND noise: rain, wind, one-shot effects (thunder, foghorn) |
-| 02E0–02E5 | Clock rate and drift, supply voltage and ripple, transient faults |
+| 02E0, 02E2 | Clock rate and supply voltage |
 | 02E6 | SND noise grain: how hard the patter lands, bit 7 makes it tonal |
 | 02E8–02EB | RTC hour, minute, second, timelapse. FF in the timelapse rejoins the wall clock |
 | 02EC–02EF | Rain, fog, wind (signed around 80), weather |
@@ -79,6 +78,8 @@ Weather runs in firmware. It drifts between spells, follows the RTC's month (sno
 | DC00–FFFF | Board feedback image, 128 × 72 RGB332 |
 | 10000–17FFF | Flash: firmware code |
 | 18000– | Flash: page store |
+| 20000–20043 | Debugger only: the 16 CPU registers and the PC |
+| 20100–20108 | Debugger only: physical faults (shorted contacts, crystal drift, rail ripple and sag) |
 
 The weather register at `02EF`:
 

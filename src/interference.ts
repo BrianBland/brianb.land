@@ -1,4 +1,4 @@
-import { M, hex } from './machine.ts'
+import { F, M, hex } from './machine.ts'
 import { chips, led, rows } from './memory.ts'
 import type { Board } from './board.ts'
 import type { Inspector } from './inspector.ts'
@@ -9,12 +9,12 @@ export function boardPoint(box: DOMRect, width: number, height: number, x: numbe
 }
 
 // Corrupt only the peripheral sample. Hit testing stays in physical space.
-export function inputSample(r: Uint8Array, x: number, y: number, p: number, t: number) {
+export function inputSample(r: Uint8Array, a: Uint8Array, x: number, y: number, p: number, t: number) {
   const sample = (raw: number, charge: number, phase: number) =>
     Math.round(raw + ((128 + 112 * Math.sin(phase) - raw) * charge) / 255)
-  r[M.pointerX] = sample(x, r[M.modX], t * 7)
-  r[M.pointerY] = sample(y, r[M.modY], t * 9)
-  r[M.pressure] = sample(p, r[M.modP], t * 12)
+  r[M.pointerX] = sample(x, a[F.modX], t * 7)
+  r[M.pointerY] = sample(y, a[F.modY], t * 9)
+  r[M.pressure] = sample(p, a[F.modP], t * 12)
 }
 
 type CircuitBoard = Pick<Board, 'traces' | 'targets' | 'machine' | 'signals' | 'touched'> & {
@@ -40,17 +40,15 @@ export class Circuit {
   advance(dt: number) {
     const s = this.board.signals
     s.advance(dt)
-    const r = this.board.machine.ram
+    const a = this.board.machine.analog
     this.decay += dt * 155
     const discharge = Math.floor(this.decay)
     this.decay -= discharge
-    for (let addr = M.drop; addr <= M.modP; addr++)
-      if (r[addr]) r[addr] = Math.max(0, r[addr] - discharge)
+    for (let f = F.drop; f <= F.modP; f++) if (a[f]) a[f] = Math.max(0, a[f] - discharge)
     this.railDecay += dt * 82
     const recovery = Math.floor(this.railDecay)
     this.railDecay -= recovery
-    for (const address of [M.clockFault, M.powerFault])
-      if (r[address]) r[address] = Math.max(0, r[address] - recovery)
+    for (const f of [F.clockFault, F.powerFault]) if (a[f]) a[f] = Math.max(0, a[f] - recovery)
     const pending = this.jobs
     this.jobs = []
     for (const job of pending) {
@@ -77,7 +75,7 @@ export class Circuit {
       }
       if (lane >= ports.x) {
         const channel = lane - ports.x
-        b.machine.write(M.modX + channel, 255)
+        b.machine.analog[F.modX + channel] = 255
         s.report(['X  ·  HORIZONTAL', 'Y  ·  VERTICAL', 'P  ·  PRESSURE'][channel] + ' → BB–32E')
         s.light(0)
         return true
@@ -187,7 +185,7 @@ export class Circuit {
       case 10: {
         const power = id === 10
         const path = power ? ports.power : ports.clock
-        m.write(power ? M.powerFault : M.clockFault, 255)
+        m.analog[power ? F.powerFault : F.clockFault] = 255
         s.pulse(path)
         s.pulse(path + 1)
         this.after(0.18, () => {
@@ -201,11 +199,11 @@ export class Circuit {
         const cutoff = lane !== ports.signal
         const dropout = lane === ports.signal || (lane < 0 && v > 0.55)
         if (cutoff) {
-          m.write(M.damp, 255)
+          m.analog[F.damp] = 255
           s.pulse(ports.return, true)
         }
         if (dropout) {
-          m.write(M.drop, 255)
+          m.analog[F.drop] = 255
           s.pulse(ports.signal, true)
         }
         s.report(dropout ? 'SPK  ·  SIGNAL LOSS' : 'SPK  ·  DAMPED')
@@ -373,20 +371,20 @@ export class Interference extends Circuit {
   advance(dt: number) {
     super.advance(dt)
     const s = this.board.signals
-    const r = this.board.machine.ram
-    if (r[M.mode] === 2 && (this.wasShort || r[M.modX] || r[M.modY] || r[M.modP])) {
-      this.wasShort = !!(r[M.modX] || r[M.modY] || r[M.modP])
-      inputSample(r, this.rawX, this.rawY, this.rawPressure, s.clock)
+    const r = this.board.machine.ram,
+      a = this.board.machine.analog
+    if (r[M.mode] === 2 && (this.wasShort || a[F.modX] || a[F.modY] || a[F.modP])) {
+      this.wasShort = !!(a[F.modX] || a[F.modY] || a[F.modP])
+      inputSample(r, a, this.rawX, this.rawY, this.rawPressure, s.clock)
     }
     if (!this.active) return
     s.heat = 1
     if (this.contactLane >= ports.clock) {
-      this.board.machine.ram[this.contactLane >= ports.power ? M.powerFault : M.clockFault] = 255
+      a[this.contactLane >= ports.power ? F.powerFault : F.clockFault] = 255
       s.shortUntil = s.clock + 0.25
     } else if (this.contactLane >= ports.signal) {
-      // The five exposed contacts drive consecutive charge registers.
-      const r = this.board.machine.ram
-      r[M.drop + this.contactLane - ports.signal] =
+      // The five exposed contacts drive consecutive charges.
+      a[F.drop + this.contactLane - ports.signal] =
         this.contactLane === ports.pressure ? Math.min(255, 127 + this.rawPressure) : 255
       s.shortUntil = s.clock + 0.25
     }

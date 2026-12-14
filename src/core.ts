@@ -1,5 +1,6 @@
-// BB-32E integer core. Register file and PC are exposed on the debugger bus.
-export const PC = 0x5c,
+// BB-32E integer core. The register file and PC live in the core. Only the
+// debugger reaches them, through a window above RAM and flash.
+export const REGS = 0x20000,
   ENTRY = 0x100,
   /** Flash is mapped above the 64 KiB of RAM. It executes in place and ignores writes. */
   ROM = 0x10000,
@@ -45,6 +46,9 @@ function unpack(word: number) {
 export class Core {
   ram = new Uint8Array(65536)
   bus = new DataView(this.ram.buffer)
+  /** x0 to x15, then the PC. */
+  regs = new Int32Array(17)
+  private regBytes = new Uint8Array(this.regs.buffer)
   rom = new Uint8Array(ROM_SIZE)
   flash = new DataView(this.rom.buffer)
   cycles = 0
@@ -59,13 +63,13 @@ export class Core {
     this.pc = ENTRY
   }
   get pc() {
-    return this.bus.getUint32(PC, true)
+    return this.regs[16] >>> 0
   }
   set pc(n: number) {
-    this.bus.setUint32(PC, n, true)
+    this.regs[16] = n
   }
   reg(i: number) {
-    return i ? this.bus.getInt32(i * 4, true) : 0
+    return i ? this.regs[i] : 0
   }
   write(addr: number, value: number) {
     this.lastWrite = addr
@@ -89,10 +93,16 @@ export class Core {
     const at = pc % 4 ? null : this.map(pc, 4)
     return at ? at[0].getInt32(at[1], true) : null
   }
-  /** A debugger read of any mapped byte. */
+  /** A debugger read of any mapped byte, or of the register window. */
   peek(addr: number) {
+    if (addr >= REGS && addr < REGS + 68) return this.regBytes[addr - REGS]
     const at = this.map(addr, 1)
     return at ? at[0].getUint8(at[1]) : 0
+  }
+  /** A debugger write: RAM, or the register window. Flash ignores it. */
+  poke(addr: number, value: number) {
+    if (addr >= REGS && addr < REGS + 68) this.regBytes[addr - REGS] = value
+    else if (addr < 0x10000) this.write(addr, value)
   }
   decode(pc: number) {
     const w = this.fetch(pc)
@@ -255,7 +265,7 @@ export class Core {
     if (next % 4) return trap()
     if (result !== undefined && d) {
       if (d > 15) return trap()
-      this.bus.setInt32(d * 4, result, true)
+      this.regs[d] = result
     }
     this.history[this.cycles++ & 31] = pc >>> 0
     this.pc = next

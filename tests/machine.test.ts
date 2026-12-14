@@ -2,7 +2,7 @@ import { gradedPalette } from '../src/palette.ts'
 import { landscape, architecture } from '../src/landscape.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { M, Machine, title, recipes, COLS, cString, worlds } from '../src/machine.ts'
+import { F, M, Machine, PROBE, REGS, title, recipes, COLS, cString, worlds } from '../src/machine.ts'
 import { Clock } from '../src/environment.ts'
 
 const line = (m: Machine) => cString(m.ram, M.terminal)
@@ -186,4 +186,39 @@ test('a timelapse runs the clock fast, stopping keeps its time, and FF rejoins t
   clock.advance(r, 0)
   assert.equal(r[M.timelapse], 1)
   assert.equal(r[M.hour], new Date().getHours())
+})
+
+test('registers and faults sit off the bus, where only the debugger reaches them', () => {
+  const m = new Machine()
+  const run = (word: number) => {
+    m.bus.setUint32(m.pc, word, true)
+    m.step()
+  }
+  const ram = m.ram.slice()
+  run(0x05500513) // addi a0, zero, 0x55
+  assert.equal(m.reg(10), 0x55)
+  assert.equal(m.peek(REGS + 40), 0x55)
+  m.poke(REGS + 40, 0x66)
+  assert.equal(m.reg(10), 0x66)
+  m.poke(PROBE + F.drift, 200)
+  assert.equal(m.analog[F.drift], 200)
+  // Nothing above but the instruction words landed in RAM.
+  const changed = [...m.ram.keys()].filter((i) => m.ram[i] !== ram[i])
+  assert.ok(changed.every((i) => i >= M.code && i < M.code + 0x100), String(changed))
+  run(0x000205b7) // lui a1, 0x20: the register window
+  run(0x00a5a023) // sw a0, 0(a1)
+  assert.match(m.fault, /Trap/)
+})
+
+test('a sagging rail flips scenery bits, and only scenery bits', () => {
+  const m = new Machine()
+  const before = m.ram.slice()
+  m.sag(0, 1)
+  assert.deepEqual(m.ram, before)
+  let seed = 1
+  const rng = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+  for (let i = 0; i < 10; i++) m.sag(1, 0.1, rng)
+  const changed = [...m.ram.keys()].filter((i) => m.ram[i] !== before[i])
+  assert.ok(changed.length > 700 && changed.length <= 900, String(changed.length))
+  assert.ok(changed.every((i) => i >= M.video && i < M.icon))
 })

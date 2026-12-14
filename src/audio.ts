@@ -1,5 +1,5 @@
 import { Timing } from './timing.ts'
-import { M } from './machine.ts'
+import { F, M } from './machine.ts'
 export const waves: OscillatorType[] = ['triangle', 'sine', 'square', 'sawtooth']
 export const tuning = (byte: number) => 2 ** ((byte - 128) / 64)
 export const decay = (byte: number) => 0.25 + (byte * 3) / 256
@@ -93,14 +93,14 @@ export function mixGain(r: Uint8Array) {
 
 // The chip keeps playing under a short. Only the speaker receives the
 // broken signal, so its cone and the upstream spectrum can disagree.
-export function output(r: Uint8Array, time: number) {
-  const dropout = r[M.drop] / 255
+export function output(r: Uint8Array, a: Uint8Array, time: number) {
+  const dropout = a[F.drop] / 255
   const interrupted = Math.sin(time * 38) > -0.2 ? Math.min(1, dropout * 2.4) : 0
   return {
     volume: (1 - interrupted) * (1 - 0.55 * dropout),
     pan: balance(r[M.pan]),
     tone: 2 ** ((r[M.tone] - 128) / 32),
-    damp: r[M.damp] / 255,
+    damp: a[F.damp] / 255,
   }
 }
 
@@ -125,9 +125,12 @@ export class Synth {
   step = 0
   next = 0
   timing: Timing
-  constructor(ram: Uint8Array, timing = new Timing()) {
+  /** The speaker's physical faults: a damped cone, a lost signal. */
+  analog: Uint8Array
+  constructor(ram: Uint8Array, timing = new Timing(), analog = new Uint8Array(9)) {
     this.timing = timing
     this.ram = ram
+    this.analog = analog
   }
   /** Where the noise channel joins: after the tone filter, before the mix gate and amplifier. */
   get noiseInput(): AudioNode | undefined {
@@ -288,7 +291,7 @@ export class Synth {
     this.updateMute()
     const closed = r[M.mode] === 1
     const cutoff = closed ? 210 : 3500 + 2500 * (r[M.world] & 3)
-    const out = output(r, now)
+    const out = output(r, this.analog, now)
     const smooth = (param: AudioParam, value: number, tau = 0.025) => {
       param.setTargetAtTime(value, now, tau)
     }
