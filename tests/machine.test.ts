@@ -172,7 +172,7 @@ test('architecture registers raise buildings only where the scene asks for them'
   assert.deepEqual(Array.from(m.ram.subarray(M.roof, M.roof + 4)), architecture[3])
 })
 
-test('a timelapse runs the clock fast, and real time rejoins the wall clock', () => {
+test('a timelapse runs the clock fast, stopping keeps its time, and FF rejoins the wall clock', () => {
   const r = new Machine().ram
   const clock = new Clock(new Date(2026, 0, 1, 3, 0, 0))
   r[M.timelapse] = 30
@@ -181,6 +181,9 @@ test('a timelapse runs the clock fast, and real time rejoins the wall clock', ()
   assert.equal(r[M.hour], 4) // 30 minutes a second for two seconds
   r[M.timelapse] = 1
   clock.advance(r, 0)
-  const now = new Date()
-  assert.equal(r[M.hour], now.getHours())
+  assert.equal(r[M.hour], 4)
+  r[M.timelapse] = 0xff
+  clock.advance(r, 0)
+  assert.equal(r[M.timelapse], 1)
+  assert.equal(r[M.hour], new Date().getHours())
 })

@@ -247,7 +247,7 @@ test('easter eggs run commands from ROM, and /ls lists every path in flash', () 
   request(m, '/time/dusk')
   run(m, 12)
   assert.deepEqual([r[M.hour], r[M.minute]], [18, 20])
-  for (const [path, rate] of [['/timelapse', 6], ['/hyperlapse', 30], ['/realtime', 1]] as const) {
+  for (const [path, rate] of [['/timelapse', 6], ['/hyperlapse', 30], ['/realtime', 0xff]] as const) {
     request(m, path)
     run(m, 12)
     assert.equal(r[M.timelapse], rate, path)

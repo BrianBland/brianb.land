@@ -14,7 +14,8 @@ const smooth = (a: number, b: number, x: number) => {
  * A clock that keeps local time until someone sets it, and can run fast.
  * Timelapse 0 stops the clock, 1 is real time and n > 1 runs n minutes per second,
  * so 6 shows a whole day in four minutes and 30 in 48 seconds. Dropping back
- * to real time from a timelapse rejoins the browser's clock.
+ * to real time keeps the time it reached; writing FF rejoins the browser's
+ * clock and reads back as 1.
  */
 export class Clock {
   seconds: number
@@ -22,7 +23,6 @@ export class Clock {
   date: Date
   private written = -1
   private dated = -1
-  private rate = 1
   constructor(date = new Date()) {
     this.seconds = date.getHours() * 3600 + date.getMinutes() * 60 + date.getSeconds()
     this.date = new Date(date.getFullYear(), date.getMonth(), date.getDate())
@@ -36,8 +36,11 @@ export class Clock {
     r[M.second] = now.getSeconds()
   }
   advance(r: Uint8Array, dt: number) {
-    if (this.rate > 1 && r[M.timelapse] === 1) this.resync(r)
-    this.rate = r[M.timelapse]
+    // Writing FF to the rate latches the wall clock, then runs in real time.
+    if (r[M.timelapse] === 0xff) {
+      this.resync(r)
+      r[M.timelapse] = 1
+    }
     // An edit to the hour, minute or second register sets the clock.
     const set = r[M.hour] * 3600 + r[M.minute] * 60 + r[M.second]
     if (this.written >= 0 && set !== this.written) this.seconds = set % 86400
@@ -454,7 +457,7 @@ export class Weather {
         // Where it lands, it breaks into a few loose pixels for a moment.
         if (landed < 0.04) {
           c.globalAlpha = 0.5 * (1 - landed / 0.04)
-          c.fillStyle = ink[16]
+          c.fillStyle = ink[11]
           const spread = 1 + Math.floor(landed * 50)
           for (const dx of [-spread, 0, spread]) c.fillRect(Math.round(x0 / s + dx) * s, Math.round(y0 / s - (dx ? 0 : 1)) * s, s, s)
         }
@@ -462,7 +465,8 @@ export class Weather {
       }
       const code = 33 + Math.floor((b * 977 + Math.floor(t * (2 + 4 * a)) * 13) % 94)
       c.globalAlpha = 0.35 + 0.45 * b
-      c.fillStyle = b > 0.8 ? ink[17] : ink[16]
+      // The scene's own colours, like the rest of its weather.
+      c.fillStyle = b > 0.8 ? ink[14] : ink[11]
       c.beginPath()
       glyph(c, code, Math.round(x0 / s) * s, Math.round(y0 / s) * s, px)
       c.fill()

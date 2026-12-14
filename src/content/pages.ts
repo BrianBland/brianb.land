@@ -22,8 +22,8 @@ export const Sky = { aurora: 0x20, fireflies: 0x40, meteors: 0x80 } as const
 export const Fall = { rain: 0, snow: 1, hail: 2, glyphs: 3 } as const
 /** Scene presets in ROM: the four worlds, then two built-up valleys. */
 export const Preset = { alpine: 0, dunes: 1, harbor: 2, caldera: 3, city: 4, keep: 5 } as const
-/** Clock rates for the lapse command, in minutes a second. 1 is real time. */
-export const Lapse = { real: 1, fast: 6, faster: 30 } as const
+/** Clock rates for the lapse command, in minutes a second. 1 is real time; FF rejoins the wall clock. */
+export const Lapse = { real: 1, fast: 6, faster: 30, now: 0xff } as const
 export type Run = [command: number, argument: number]
 export type Entry = {
   /** Internal pages are routed by path. Other entries are only link targets. */
@@ -95,7 +95,7 @@ const groups: [dir: string, about: string, commands: [name: string, body: string
       ['midnight', 'Lights out, mostly.', time(0)],
       ['timelapse', 'Six hours a minute. Click the clock for faster.', [Command.lapse, Lapse.fast]],
       ['hyperlapse', 'A day every 48 seconds.', [Command.lapse, Lapse.faster]],
-      ['realtime', 'Back to the wall clock.', [Command.lapse, Lapse.real]],
+      ['realtime', 'Back to the wall clock.', [Command.lapse, Lapse.now]],
     ],
   ],
 ]

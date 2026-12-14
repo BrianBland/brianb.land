@@ -207,7 +207,7 @@ const rtcRegisters: Register[] = [
     address: M.timelapse,
     label: 'Timelapse',
     bits: weights,
-    decode: (v: number) => (v === 0 ? 'Stopped' : v === 1 ? 'Real time' : v + ' min/s'),
+    decode: (v: number) => (v === 0 ? 'Stopped' : v === 1 ? 'Real time' : v === 255 ? 'Rejoin wall clock' : v + ' min/s'),
   },
   { address: M.day, label: 'Day', bits: weights, decode: (v: number) => String(v) },
   { address: M.month, label: 'Month', bits: weights, decode: (v: number) => months[(v + 11) % 12] },
