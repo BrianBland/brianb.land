@@ -70,6 +70,8 @@ const HOME = '[about](/about)  [projects](/projects)  [contact](/contact)'
 
 /** This site's source. */
 export const REPO = 'https://github.com/BrianBland/brianb.land'
+/** Extra links after a project's name, as label and target. */
+const extras: Record<string, [string, string]> = { wattcade: ['play', '/projects/wattcade/play'] }
 /** The projects page, in order: name and one line. */
 const projects = [
   ['warpseal', 'Lightning-fast cryptography.'],
@@ -77,14 +79,16 @@ const projects = [
   ['mach205', 'Fastest SLH-DSA on Earth.'],
   ['base', 'Lead blockchain engineer.'],
   ['distribution', 'Docker registry. Original author.'],
-  ['wtf', 'Live DeFi block explorer.'],
+  ['wtf', 'Watch Token Flows.'],
   ['shor-thing', 'A Q-day primer.'],
   ['fossil', 'Archival EVM state.'],
   ['basescope', 'Base fee TUI.'],
   ['brianb.land', 'This very computer.'],
 ]
-/** Projects without a page here link straight out. */
+/** Where each project's name links. */
 const outside: Record<string, string> = {
+  warpseal: 'https://github.com/BrianBland/warpseal',
+  wattcade: 'https://github.com/BrianBland/wattcade',
   'brianb.land': REPO,
   mach205: 'https://github.com/BrianBland/mach205',
   base: 'https://github.com/base/base',
@@ -133,29 +137,14 @@ This page runs on BB-32E, a 32-bit RISC-V computer with 64 KiB of RAM. Its firmw
     kind: 'page',
     title: 'Projects — brianb.land',
     description: 'Things Brian Bland has built.',
-    body: `${projects.map(([name, line]) => `[${name}](/projects/${name})\n${line}`).join('\n\n')}
+    body: `${projects
+      .map(([name, line]) => {
+        const extra = extras[name] ? ` ([${extras[name][0]}](${extras[name][1]}))` : ''
+        return `[${name}](/projects/${name})${extra}\n${line}`
+      })
+      .join('\n\n')}
 
 [more on github](/github)  [home](/)`,
-  },
-  {
-    path: '/projects/wattcade',
-    kind: 'page',
-    title: 'wattcade — brianb.land',
-    description: 'A bike arcade for a smart trainer, played in the browser over Web Bluetooth.',
-    body: `wattcade is a bike arcade. A smart trainer, a bike frame and a heart rate strap talk to an iPad over Web Bluetooth, and every game turns trainer resistance into gameplay: climbs are real climbs and sprints are real sprints.
-
-There are eight games, from a music racer built from your own songs to an idle game where you are the water cycle.
-
-[play](/projects/wattcade/play)  [source](/projects/wattcade/source)  [projects](/projects)`,
-  },
-  {
-    path: '/projects/warpseal',
-    kind: 'page',
-    title: 'warpseal — brianb.land',
-    description: 'Zero-dependency, high-throughput public-input cryptography with AVX-512.',
-    body: `warpseal is zero-dependency, high-throughput public-input cryptography: batched secp256k1 ecrecover on AVX-512 IFMA, and AVX-512 Keccak-256.
-
-[source](/projects/warpseal/source)  [projects](/projects)`,
   },
   {
     // Shown like home, under the address that missed.
@@ -176,18 +165,6 @@ There are eight games, from a music racer built from your own songs to an idle g
   { path: '/linkedin', kind: 'external', title: 'LinkedIn', body: 'https://www.linkedin.com/in/briantbland' },
   { path: '/email', kind: 'external', title: 'Email', body: 'mailto:contact@brianb.land' },
   { path: '/projects/wattcade/play', kind: 'external', title: 'wattcade', body: 'https://wattcade.brianb.land' },
-  {
-    path: '/projects/wattcade/source',
-    kind: 'external',
-    title: 'wattcade source',
-    body: 'https://github.com/BrianBland/wattcade',
-  },
-  {
-    path: '/projects/warpseal/source',
-    kind: 'external',
-    title: 'warpseal source',
-    body: 'https://github.com/BrianBland/warpseal',
-  },
   // Nothing links to these. /ls finds them.
   egg('/sudo', 'sudo', 'brian is not in the sudoers file. This incident will be reported.'),
   egg('/teapot', '418', "418 I'm a teapot. BB-32E does not brew coffee, though it can run warm."),

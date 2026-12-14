@@ -81,7 +81,7 @@ test('link labels are recorded in the link table where they are drawn', () => {
 })
 
 test('clicking a link navigates, and an unknown path shows not found', () => {
-  const m = boot('/projects')
+  const m = boot('/')
   const r = m.ram
   const [first] = links(m)
   r[M.out] = 0
@@ -89,7 +89,7 @@ test('clicking a link navigates, and an unknown path shows not found', () => {
   r[M.pointerCol] = first.col + 1
   r[M.events] |= Event.click
   run(m, 2)
-  assert.equal(r[M.page], resolve('/projects/warpseal'))
+  assert.equal(r[M.page], resolve('/about'))
   assert.ok(r[M.out] & Out.commit)
   request(m, "/nope/")
   run(m, 12)
