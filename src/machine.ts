@@ -355,18 +355,32 @@ export class Machine extends Core {
     this.lastRead = M.video + ((r[M.ticks] * 239 + r[M.row]) % (M.icon - M.video))
     r[M.scan] = r[this.lastRead]
   }
-  private fade = 0
+  private fade = new Float32Array(4)
   /**
-   * Below the rail's comfortable level the scenery buffer starts to forget:
-   * bits flip at random, faster the deeper the sag, until the next scene
-   * redraws it. Depth runs from 0 (healthy) to 1 (well into a brownout).
+   * Below the rail's comfortable level, memory starts to forget: bits flip
+   * at random, faster the deeper the sag. Depth runs from 0 (healthy) to 1
+   * (well into a brownout). The scenery heals at the next scene, the text
+   * when the firmware next draws the page, the address line as the typist
+   * corrects it. SND only heals when it's reset, so it's opt in.
    */
-  sag(depth: number, dt: number, rng = Math.random) {
-    this.fade = Math.min(this.fade + depth * dt * 900, 200)
-    for (; this.fade >= 1; this.fade--) {
-      const at = M.video + Math.floor(rng() * (M.icon - M.video))
-      this.write(at, this.ram[at] ^ (1 << Math.floor(rng() * 5)))
-    }
+  sag(depth: number, dt: number, rng = Math.random, snd = false) {
+    const r = this.ram
+    const shown = r[M.cols] * r[M.rows]
+    // Where it lands, how many bytes, flips a second at full depth, and which bits.
+    const parts: [number, number, number, number][] = [
+      [M.video, M.icon - M.video, 900, 5],
+      [M.screen, Math.min(shown, M.video - M.screen), 10, 7],
+      [M.terminal, Math.max(1, r[M.length]), 3, 7],
+      [M.lead, snd ? M.hiss - M.lead : 0, 6, 8],
+    ]
+    parts.forEach(([start, size, rate, bits], k) => {
+      if (size <= 0) return
+      this.fade[k] = Math.min(this.fade[k] + depth * dt * rate, 200)
+      for (; this.fade[k] >= 1; this.fade[k]--) {
+        const at = start + Math.floor(rng() * size)
+        this.write(at, r[at] ^ (1 << Math.floor(rng() * bits)))
+      }
+    })
   }
   scar(x: number, y: number, amount: number) {
     const col = Math.min(COLS - 1, Math.floor(Math.max(0, x) * COLS))

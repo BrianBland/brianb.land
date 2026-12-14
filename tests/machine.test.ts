@@ -210,15 +210,22 @@ test('registers and faults sit off the bus, where only the debugger reaches them
   assert.match(m.fault, /Trap/)
 })
 
-test('a sagging rail flips scenery bits, and only scenery bits', () => {
+test('a sagging rail flips bits in scenery, text and the address line, and SND only when asked', () => {
   const m = new Machine()
+  m.ram[M.length] = 12
   const before = m.ram.slice()
   m.sag(0, 1)
   assert.deepEqual(m.ram, before)
   let seed = 1
-  const rng = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
-  for (let i = 0; i < 10; i++) m.sag(1, 0.1, rng)
+  const rng = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+  for (let i = 0; i < 50; i++) m.sag(1, 0.1, rng)
   const changed = [...m.ram.keys()].filter((i) => m.ram[i] !== before[i])
-  assert.ok(changed.length > 700 && changed.length <= 900, String(changed.length))
-  assert.ok(changed.every((i) => i >= M.video && i < M.icon))
+  const within = (i: number, a: number, b: number) => i >= a && i < b
+  assert.ok(changed.some((i) => within(i, M.video, M.icon)))
+  assert.ok(changed.some((i) => within(i, M.screen, M.video)))
+  assert.ok(changed.some((i) => within(i, M.terminal, M.terminal + 12)))
+  assert.ok(changed.every((i) => within(i, M.video, M.icon) || within(i, M.screen, M.video) || within(i, M.terminal, M.terminal + 12)))
+  const snd = m.ram.slice(M.lead, M.hiss)
+  for (let i = 0; i < 50; i++) m.sag(1, 0.1, rng, true)
+  assert.notDeepEqual(m.ram.slice(M.lead, M.hiss), snd)
 })
