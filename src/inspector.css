@@ -133,8 +133,11 @@ section button.selected {
 #preview {
   display: block;
   position: static;
-  width: 100%;
+  width: auto;
+  max-width: 100%;
   height: auto;
+  max-height: 52vh;
+  margin: 0 auto;
 }
 .preview .row {
   font-size: 12px;
@@ -355,6 +358,10 @@ section button.selected {
   }
   #preview {
     height: clamp(115px, 21vh, 208px);
+    max-height: none;
+  }
+  #preview.tall {
+    height: clamp(200px, 42vh, 380px);
   }
   .preview .row {
     font-size: 11px;

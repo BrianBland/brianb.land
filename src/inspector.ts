@@ -546,17 +546,27 @@ export class Inspector {
         ? '128 × 72 · RGB332'
         : this.display.pixels.width + ' × ' + this.display.pixels.height + ' · Indexed',
     )
+    // Match the source's shape: a phone's panel is portrait.
+    const [sw, sh] = this.mirror ? [128, 72] : [this.display.pixels.width, this.display.pixels.height]
+    const k = 640 / Math.max(sw, sh),
+      w = Math.round(sw * k),
+      h = Math.round(sh * k)
+    if (ctx.canvas.width !== w || ctx.canvas.height !== h) {
+      ctx.canvas.width = w
+      ctx.canvas.height = h
+      ctx.canvas.classList.toggle('tall', h > w)
+    }
     if (this.mirror) {
       ctx.resetTransform()
       ctx.imageSmoothingEnabled = false
-      ctx.drawImage(this.board.mirror, 0, 0, 640, 344)
+      ctx.drawImage(this.board.mirror, 0, 0, w, h)
     } else {
       this.display.draw(
         ctx,
         this.board.timing.time,
         matchMedia('(prefers-reduced-motion: reduce)').matches,
-        640,
-        344,
+        w,
+        h,
       )
     }
   }
