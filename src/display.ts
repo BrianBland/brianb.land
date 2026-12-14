@@ -5,7 +5,7 @@ import { sky } from './sky.ts'
 import { Machine, M, Event, LINE_MAX, SCREEN_SIZE } from './machine.ts'
 import { Lapse } from './content/pages.ts'
 import { landscape, random, type Extras } from './landscape.ts'
-import { daylight, gradeForDay, gradeKey, daySky, skyEffects, windows, skyPath, Weather, type Daylight } from './environment.ts'
+import { daylight, gradeForDay, gradeKey, daySky, aurora, windows, skyPath, Weather, type Daylight } from './environment.ts'
 
 const glyphs: Record<string, number[]> = {
   A: [12, 30, 51, 51, 51, 63, 51, 51, 51],
@@ -363,7 +363,7 @@ export class Display {
       ctx.restore()
     }
     daySky(ctx, this.pixels.width, this.pixels.height, 1, day, this.sky, ink)
-    skyEffects(ctx, this.pixels.width, this.pixels.height, day, this.sky, ink, speed)
+    aurora(ctx, this.pixels.width, this.pixels.height, day, this.sky, ink, speed)
     windows(ctx, this.extras.sites, day, 1, ink, Math.floor(this.pixels.height * 0.79), this.minutes)
     ctx.restore()
     sky(ctx, w, h, s, speed, r[M.world], ink, dark, day.hour, this.sky, w / this.pixels.width)

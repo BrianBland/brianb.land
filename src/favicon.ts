@@ -8,7 +8,8 @@ const SIZE = 16,
  * The browser tab as a third display. The firmware draws a 16 × 16 image of
  * palette indices at M.icon; this panel shows it with the LCD's graded
  * palette, so its sky follows the scene, the weather and the hour. By day it
- * takes the same pale wash the LCD's sky does. Bit 7 marks a clear pixel.
+ * takes the same pale wash the LCD's sky does, and it dims with the LCD when
+ * the regulator sags. Bit 7 marks a clear pixel.
  */
 export class Favicon {
   private canvas = document.createElement('canvas')
@@ -21,9 +22,10 @@ export class Favicon {
     this.canvas.width = this.canvas.height = SIZE * SCALE
   }
   /** Repaint when the icon, the palette or the daylight changed, a few times a second at most. */
-  update(time: number, palette: Uint8Array, day: Daylight | null) {
+  update(time: number, palette: Uint8Array, day: Daylight | null, brightness = 1) {
     if (!this.link || time - this.last < 0.2) return
-    const light = day ? Math.round(day.light * 32) * 64 + Math.round(day.rain * 32) : 0
+    const light =
+      (day ? Math.round(day.light * 32) * 64 + Math.round(day.rain * 32) : 0) + Math.round(brightness * 32) * 4096
     const same =
       this.drawn === this.machine.iconRevision && light === this.light && palette.every((v, i) => v === this.palette[i])
     if (same) return
@@ -51,6 +53,7 @@ export class Favicon {
             return Math.round(v * (1 - amount) + wash * amount)
           })
         }
+        if (brightness < 1) rgb = rgb.map((v) => Math.round(v * brightness))
         for (let dy = 0; dy < SCALE; dy++)
           for (let dx = 0; dx < SCALE; dx++) {
             const i = ((y * SCALE + dy) * SIZE * SCALE + x * SCALE + dx) * 4

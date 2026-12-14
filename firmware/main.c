@@ -546,22 +546,41 @@ static u16 horn;
  */
 static u8 night(void) { return HOUR < 6 || HOUR >= 20; }
 
-/** A new spell of weather: what falls, how hard, and what lights the sky. */
+// How likely a cold world is to snow in each month, out of 256. Harbor gets
+// a quarter of this, and the desert and the volcano none.
+static const u8 snowy[12] = {200, 200, 120, 40, 0, 0, 0, 0, 0, 40, 120, 200};
+
+static u8 month(void) {
+  u8 m = MONTH - 1;
+  return m > 11 ? 0 : m;
+}
+
+/**
+ * A new spell of weather: how hard it rains and what falls, the fog and the
+ * wind, and what lights a clear night. What falls only changes between
+ * showers, so rain does not turn to snow mid-storm.
+ */
 static void spell(void) {
   u8 roll = chance();
   RAIN_TO = roll < 150 ? 0 : roll < 215 ? 70 + (chance() >> 2) : 150 + (chance() >> 2) + (chance() >> 3);
   roll = chance();
   FOG_TO = roll < 140 ? 0 : (chance() >> 1) + 40;
   WIND_TO = 64 + (chance() >> 1);
-  // Alpine and snowy worlds snow half the time; storms sometimes hail.
-  u8 kind = RAIN_DROPS;
-  if (((WORLD & 3) == 0 || (WORLD & 0x20)) && chance() < 128) kind = SNOW;
-  else if (RAIN_TO > 170 && chance() < 48) kind = HAIL;
-  u8 w = (WEATHER & ~(W_PRECIP | W_AURORA | W_METEORS)) | (kind << PRECIP_SHIFT);
-  // Clear nights: aurora where the world has one, and now and then a shower of meteors.
+  u8 id = WORLD & 3, m = month();
+  u8 kind = (WEATHER & W_PRECIP) >> PRECIP_SHIFT;
+  if (RAIN < 30) {
+    u8 cold = id == 0 || (WORLD & 0x20) ? snowy[m] : id == 2 ? snowy[m] >> 2 : 0;
+    kind = chance() < cold ? SNOW : RAIN_DROPS;
+    // Summer thunderstorms sometimes hail.
+    if (kind == RAIN_DROPS && RAIN_TO > 170 && m >= 4 && m <= 8 && chance() < 48) kind = HAIL;
+  }
+  u8 w = (WEATHER & ~(W_PRECIP | W_AURORA | W_METEORS | W_FIREFLIES)) | (kind << PRECIP_SHIFT);
+  // Clear nights: aurora where the world has one, a meteor shower now and
+  // then, and fireflies on summer evenings anywhere but the volcano.
   if (night() && RAIN_TO < 60) {
     if ((WORLD & 0x04) && chance() < 112) w |= W_AURORA;
     if (chance() < 40) w |= W_METEORS;
+    if (id != 3 && m >= 5 && m <= 8 && chance() < 150) w |= W_FIREFLIES;
   }
   WEATHER = w;
 }
@@ -577,12 +596,11 @@ static void weather(void) {
   FOG = toward(FOG, FOG_TO);
   WIND = toward(WIND, WIND_TO);
   u8 kind = (WEATHER & W_PRECIP) >> PRECIP_SHIFT;
+  // Heavy rain or hail makes a storm. Heavy snow is a blizzard, which has
+  // wind but no thunder; only a glitch in this register strikes in the snow.
   if (WEATHER & W_DRIFT) {
-    if (RAIN > 170) WEATHER |= W_STORM;
-    else if (RAIN < 120 && RAIN_TO < 120) WEATHER &= ~W_STORM;
-    // A rainbow as a daytime shower clears.
-    if (!night() && kind == RAIN_DROPS && RAIN > 12 && RAIN < 110 && RAIN_TO < RAIN) WEATHER |= W_RAINBOW;
-    else if (RAIN < 4 || night()) WEATHER &= ~W_RAINBOW;
+    if (RAIN > 170 && kind != SNOW) WEATHER |= W_STORM;
+    else if ((RAIN < 120 && RAIN_TO < 120) || kind == SNOW) WEATHER &= ~W_STORM;
   }
   // The sound chip's noise beds: snow hushes the rain bed and its patter,
   // hail clatters, and glyphs chirp.

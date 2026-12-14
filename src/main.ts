@@ -348,7 +348,8 @@ function animate(ms: number) {
     display.rain.strike()
     r[M.strike] = 0
   }
-  favicon.update(time, display.palette, display.day)
+  // The tab dims with the LCD when the regulator sags.
+  favicon.update(time, display.palette, display.day, 0.26 + timing.voltage * 0.74)
   glass.update(dt, time, still)
   // Hovering keeps the glass gently alive, so only real contact holds the scene.
   display.advance(ticks, timing.time, still, glass.engaged)

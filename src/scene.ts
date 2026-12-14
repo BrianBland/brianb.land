@@ -63,13 +63,13 @@ const registers = [
   {
     address: M.weather,
     label: 'Weather',
-    bits: ['Meteors', 'Rainbow', 'Aurora', 'Fall 1', 'Fall 0', 'Lightning', 'Storm', 'Drift'],
+    bits: ['Meteors', 'Fireflies', 'Aurora', 'Fall 1', 'Fall 0', 'Lightning', 'Storm', 'Drift'],
     decode: (v: number) =>
       [
         ['Rain', 'Snow', 'Hail', 'Glyphs'][(v >> 3) & 3],
         v & 2 ? (v & 4 ? 'storm' : 'storm, no lightning') : '',
         v & 0x20 ? 'aurora' : '',
-        v & 0x40 ? 'rainbow' : '',
+        v & 0x40 ? 'fireflies' : '',
         v & 0x80 ? 'meteors' : '',
         v & 1 ? 'drifting' : 'held',
       ]

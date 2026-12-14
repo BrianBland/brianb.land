@@ -40,6 +40,7 @@ enum { SFX_THUNDER = 0x80, SFX_HORN = 0x40 }; // bits 5-0: thunder distance
 #define HOUR REG(0x2e8)
 #define MINUTE REG(0x2e9)
 #define SECOND REG(0x2ea)
+#define MONTH REG(0x2f9) // 1 to 12
 #define LAPSE REG(0x2eb) // 0 stopped, 1 real time, n > 1 minutes a second
 #define RAIN REG(0x2ec)
 #define FOG REG(0x2ed)
@@ -51,7 +52,7 @@ enum {
   W_LIGHTNING = 0x04, // storms may strike
   W_PRECIP = 0x18,    // what falls: rain, snow, hail, or glyphs
   W_AURORA = 0x20,
-  W_RAINBOW = 0x40,
+  W_FIREFLIES = 0x40,
   W_METEORS = 0x80,
 };
 enum { RAIN_DROPS = 0, SNOW = 1, HAIL = 2, GLYPHS = 3 };

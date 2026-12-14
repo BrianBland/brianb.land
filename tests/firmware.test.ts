@@ -414,3 +414,28 @@ test('the firmware draws the favicon and blinks its cursor with the LCD', () => 
   assert.ok(states.has(17) && [...states].some((c) => c < 16))
   assert.equal(at(8, 2), 13)
 })
+
+test('natural weather is seasonal and never thunders in the snow', () => {
+  const spells = (path: string, month: number, n: number) => {
+    const m = boot(path)
+    const r = m.ram
+    r[M.weather] = 5 // drifting, lightning allowed
+    r[M.month] = month
+    r[M.hour] = 13
+    const kinds = new Set<number>()
+    for (let i = 0; i < n * 1800; i++) {
+      run(m, 1)
+      const kind = (r[M.weather] >> 3) & 3
+      kinds.add(kind)
+      if (kind === 1) {
+        assert.equal(r[M.weather] & 2, 0, 'no storm bit in snow')
+        assert.equal(r[M.strike], 0, 'no lightning in snow')
+      }
+      r[M.strike] = 0
+    }
+    return kinds
+  }
+  assert.ok(spells('/alpine', 1, 24).has(1), 'Alpine snows in January')
+  assert.ok(!spells('/alpine', 7, 12).has(1), 'but not in July')
+  assert.ok(!spells('/dunes', 1, 12).has(1), 'and the desert never does')
+})

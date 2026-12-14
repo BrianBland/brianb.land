@@ -89,7 +89,7 @@ export type Daylight = {
   /** What falls: rain, snow, hail or glyphs. */
   precip: number
   aurora: boolean
-  rainbow: boolean
+  fireflies: boolean
   meteors: boolean
   /** Caldera's fog is volcanic smoke: dark, not pale. */
   smoke: boolean
@@ -109,7 +109,7 @@ export function daylight(r: Uint8Array): Daylight {
     storm: (r[M.weather] & 2) !== 0,
     precip: (r[M.weather] >> 3) & 3,
     aurora: (r[M.weather] & 0x20) !== 0,
-    rainbow: (r[M.weather] & 0x40) !== 0,
+    fireflies: (r[M.weather] & 0x40) !== 0,
     meteors: (r[M.weather] & 0x80) !== 0,
     smoke: (r[M.world] & 3) === 3,
   }
@@ -265,18 +265,16 @@ export function daySky(
 }
 
 /**
- * Aurora and rainbows, drawn into the sky only, in panel cells. Aurora hangs
- * in curtains that ripple through the night; a rainbow arcs opposite the sun
- * while a shower clears.
+ * Aurora, drawn into the sky only, in panel cells. It hangs in curtains that
+ * ripple through the night.
  */
-export function skyEffects(ctx: CanvasRenderingContext2D, w: number, h: number, d: Daylight, sky: Path2D, ink: string[], time: number) {
+export function aurora(ctx: CanvasRenderingContext2D, w: number, h: number, d: Daylight, sky: Path2D, ink: string[], time: number) {
   const night = Math.max(0, 1 - d.light / 0.6) * (1 - d.rain) * (1 - 0.6 * d.fog)
-  const bow = d.rainbow ? d.light * (1 - 0.7 * d.fog) * Math.min(1, 0.3 + d.rain * 3) : 0
-  if ((!d.aurora || night < 0.02) && bow < 0.02) return
+  if (!d.aurora || night < 0.02) return
   ctx.save()
   ctx.clip(sky)
   ctx.globalCompositeOperation = 'screen'
-  if (d.aurora && night >= 0.02) {
+  {
     ctx.fillStyle = ink[20]
     for (let x = 0; x < w; x++) {
       const wave = 0.5 + 0.5 * Math.sin(x * 0.045 + time * 0.35) * Math.sin(x * 0.013 - time * 0.21 + 1)
@@ -289,22 +287,6 @@ export function skyEffects(ctx: CanvasRenderingContext2D, w: number, h: number, 
         ctx.fillRect(x, y, 1, Math.max(1, Math.round(length / 6)))
       }
     }
-  }
-  if (bow >= 0.02) {
-    const sunX = w * (0.15 + 0.7 * ((d.hour - 6) / 12))
-    const cx = w - sunX,
-      cy = h * 0.98,
-      radius = h * 0.72
-    const bands = ['#ff5a4f', '#ff9f43', '#ffe16a', '#7be08a', '#5ab8ff', '#7d6bff', '#c07bff']
-    const width = Math.max(1, Math.round(h * 0.014))
-    ctx.lineWidth = width
-    bands.forEach((color, i) => {
-      ctx.globalAlpha = 0.2 * bow
-      ctx.strokeStyle = color
-      ctx.beginPath()
-      ctx.arc(cx, cy, radius - i * width, Math.PI, 2 * Math.PI)
-      ctx.stroke()
-    })
   }
   ctx.restore()
 }
@@ -363,6 +345,7 @@ export class Weather {
       ctx.fillStyle = veil
       ctx.fillRect(0, 0, w, h)
     }
+    this.fireflies(ctx, w, h, s, still ? 0 : time, d, ink)
     if (d.rain > 0.01) {
       ctx.globalAlpha = d.rain * (d.precip === Precip.snow ? 0.1 : 0.22)
       ctx.fillStyle = '#02070b'
@@ -444,26 +427,53 @@ export class Weather {
       c.fillRect(Math.round(x / s) * s, Math.round(((fall - 0.05) * h) / s) * s, size * s, size * s)
     }
   }
-  /** The fourth kind of weather: characters from font RAM, falling in columns. */
+  /**
+   * The fourth kind of weather: characters from font RAM, falling like rain
+   * and slanting with the wind. Each one flickers through characters as it
+   * falls and breaks into pixels where it lands.
+   */
   private glyphs(c: CanvasRenderingContext2D, w: number, h: number, s: number, t: number, d: Daylight, ink: string[], glyph: Glyph) {
-    const columns = Math.floor(w / (8 * s))
-    const count = Math.floor(columns * 0.7 * Math.min(1, d.rain * 1.3))
+    const count = Math.floor(drops.length * 0.18 * Math.min(1, d.rain * 1.2))
+    const slant = d.wind * 0.6
+    const px = Math.max(1, Math.round(s / 2)) * (h > 300 ? 2 : 1)
     for (let i = 0; i < count; i++) {
       const [u, v, a, b] = drops[i]
-      const col = Math.floor(u * columns)
-      const fall = (v + t * (0.18 + 0.2 * a)) % 1.3
-      const head = Math.floor(((fall - 0.15) * h) / (10 * s))
-      for (let k = 0; k < 6; k++) {
-        const y = (head - k) * 10 * s
-        if (y < -10 * s || y > h) continue
-        // Each cell changes now and then, as if the data were live.
-        const code = 33 + Math.floor((b * 977 + (head - k) * 31 + Math.floor(t * (1 + 3 * a)) * 7) % 94)
-        c.globalAlpha = k === 0 ? 0.7 : 0.38 * (1 - k / 6)
-        c.fillStyle = k === 0 ? ink[17] : ink[16]
-        c.beginPath()
-        glyph(c, code, col * 8 * s, y, s)
-        c.fill()
+      const fall = (v + t * (0.8 + a * 0.5)) % 1.15
+      const x0 = ((u + fall * slant * 0.3 + 2) % 1) * w
+      const y0 = (fall - 0.1) * h
+      if (fall > 0.97) {
+        // Landed: a few loose pixels.
+        const gy = Math.round((h * (0.8 + 0.17 * u)) / s) * s
+        c.globalAlpha = 0.5
+        c.fillStyle = ink[16]
+        for (const dx of [-2, 0, 2]) c.fillRect(Math.round(x0 / s + dx) * s, gy - (dx ? 0 : s), s, s)
+        continue
       }
+      const code = 33 + Math.floor((b * 977 + Math.floor(t * (2 + 4 * a)) * 13) % 94)
+      c.globalAlpha = 0.35 + 0.45 * b
+      c.fillStyle = b > 0.8 ? ink[17] : ink[16]
+      c.beginPath()
+      glyph(c, code, Math.round(x0 / s) * s, Math.round(y0 / s) * s, px)
+      c.fill()
+    }
+  }
+  /** Fireflies on a summer night: green sparks that drift low and blink. */
+  fireflies(c: CanvasRenderingContext2D, w: number, h: number, s: number, t: number, d: Daylight, ink: string[]) {
+    const dark = Math.max(0, 1 - d.light / 0.5) * (1 - d.rain)
+    if (!d.fireflies || dark < 0.05) return
+    c.fillStyle = ink[16]
+    for (let i = 0; i < 40; i++) {
+      const [u, v, a, b] = drops[i + 200]
+      // Each blinks on for a moment every few seconds.
+      const phase = (t * (0.25 + 0.2 * a) + b * 7) % 1
+      if (phase > 0.28) continue
+      const glow = Math.sin((phase / 0.28) * Math.PI)
+      const x = ((u + 0.03 * Math.sin(t * 0.3 + b * 20) + 1) % 1) * w
+      const y = h * (0.62 + 0.25 * v + 0.02 * Math.sin(t * 0.5 + a * 30))
+      c.globalAlpha = dark * glow * 0.9
+      c.fillRect(Math.round(x / s) * s, Math.round(y / s) * s, s, s)
+      c.globalAlpha = dark * glow * 0.25
+      c.fillRect(Math.round(x / s - 1) * s, Math.round(y / s - 1) * s, 3 * s, 3 * s)
     }
   }
 }

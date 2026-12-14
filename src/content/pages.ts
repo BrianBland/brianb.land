@@ -17,7 +17,7 @@ export type Kind = 'page' | 'external' | 'device'
  */
 export const Command = { scene: 1, storm: 2, fog: 3, clear: 4, time: 5, lapse: 6, precip: 7, sky: 8 } as const
 /** Weather register bits that the sky command toggles. */
-export const Sky = { aurora: 0x20, rainbow: 0x40, meteors: 0x80 } as const
+export const Sky = { aurora: 0x20, fireflies: 0x40, meteors: 0x80 } as const
 /** Precipitation kinds, as the weather register numbers them. */
 export const Fall = { rain: 0, snow: 1, hail: 2, glyphs: 3 } as const
 /** Scene presets in ROM: the four worlds, then two built-up valleys. */
@@ -72,7 +72,7 @@ const groups: [dir: string, about: string, commands: [name: string, body: string
   ],
   [
     'weather',
-    'Each holds the weather where it puts it. Clear lets it drift again. Aurora, rainbow and meteors switch on and off.',
+    'Each holds the weather where it puts it. Clear lets it drift again. Aurora, fireflies and meteors switch on and off.',
     [
       ['storm', 'Barometer falling.', [Command.storm, 0]],
       ['fog', 'Fog rolling in.', [Command.fog, 0]],
@@ -80,7 +80,7 @@ const groups: [dir: string, about: string, commands: [name: string, body: string
       ['hail', 'Hail. Mind the car.', [Command.precip, Fall.hail]],
       ['clear', 'Skies clearing.', [Command.clear, 0]],
       ['aurora', 'Solar wind incoming. Best after dark.', [Command.sky, Sky.aurora]],
-      ['rainbow', 'Look away from the sun. Best by day.', [Command.sky, Sky.rainbow]],
+      ['fireflies', 'A summer night by the water. Best after dark.', [Command.sky, Sky.fireflies]],
       ['meteors', 'A shower of shooting stars. Best after dark.', [Command.sky, Sky.meteors]],
       ['glyphs', 'It is raining characters, straight out of font RAM.', [Command.precip, Fall.glyphs], true],
     ],
