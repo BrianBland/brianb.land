@@ -259,7 +259,11 @@ test('easter eggs run commands from ROM, and /ls lists every path in flash', () 
   // long paths wrap.
   for (const [cols, rows] of [[30, 42], [18, 71]]) {
     const tall = boot('/ls', cols, rows)
-    const listed = entries.filter((e) => !e.hidden && e.path !== '/ls').map((e) => resolve(e.path))
+    const listed = entries
+      .filter((e) => !e.hidden && e.path !== '/ls')
+      .map((e) => e.path)
+      .sort()
+      .map(resolve)
     assert.deepEqual(links(tall).map((l) => l.entry), listed, `${cols}x${rows}`)
   }
   // The usual ways of asking for a listing all get one.

@@ -168,10 +168,12 @@ This page runs on BB-32E, a 32-bit RISC-V computer with 64 KiB of RAM. Its firmw
   egg('/keep', 'keep', 'A city of spires above the lake.', [Command.scene, Preset.keep]),
 ]
 
-// The directory listing is the store's own table of contents. The usual
-// ways of asking for one all lead to it.
+// The directory listing is the store's own table of contents, sorted by
+// path like ls, so each project's links follow it. The usual ways of asking
+// for one all lead to it.
 const listing = entries
   .filter((e) => !e.hidden)
+  .sort((a, b) => (a.path < b.path ? -1 : 1))
   .map((e) => `[${e.path}](${e.path})` + (e.kind === 'external' ? ' ->' : ''))
   .join('\n')
 entries.push({ path: '/ls', kind: 'page', title: 'ls — brianb.land', body: listing })
