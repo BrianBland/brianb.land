@@ -403,7 +403,7 @@ export class Machine extends Core {
       [M.palette, 96, 2, 0xff],
       [M.icon, 256, 3, 0x9f],
       // SND: its score; its controls and voice follow below.
-      [M.harmony, snd ? M.pitch - M.harmony : 0, 10, 0xff],
+      [M.harmony, snd ? M.pitch - M.harmony : 0, 1.5, 0xff],
     ]
     parts.forEach(([start, size, rate, mask], k) => {
       if (size <= 0) return
@@ -415,7 +415,7 @@ export class Machine extends Core {
       }
     })
     if (!snd) return
-    for (const [k, list, rate] of [[7, Machine.sndControls, 10], [8, Machine.sndVoice, 4]] as const) {
+    for (const [k, list, rate] of [[7, Machine.sndControls, 1.5], [8, Machine.sndVoice, 0.5]] as const) {
       this.fade[k] = Math.min(this.fade[k] + depth * dt * rate, 200)
       for (; this.fade[k] >= 1; this.fade[k]--) {
         const [at, mask] = list[Math.floor(rng() * list.length)]
