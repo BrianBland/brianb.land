@@ -172,8 +172,9 @@ test('arrow keys walk every link on a long page, scrolling to reach them', () =>
   for (let i = 0; i < r[M.total] + all; i++) press(m, Key.up)
   assert.equal(r[M.scroll], 0)
   assert.equal(r[M.selected], 0xff)
-  // Tab jumps to a link that is off screen.
+  // Tab jumps to a link that is off screen, once the long page redraws there.
   press(m, Key.backTab)
+  run(m, 4)
   assert.equal(links(m)[r[M.selected]].entry, seen.at(-1))
 })
 
@@ -235,13 +236,14 @@ test('easter eggs run commands from ROM, and /ls lists every path in flash', () 
   assert.equal(r[M.rainTarget], 235)
   assert.equal(r[M.weather], 3)
   // The firmware's scene presets match the host's defaults for each world.
-  for (const [i, world] of ['/alpine', '/dunes', '/harbor', '/caldera'].entries()) {
+  // Commands live in directories, and answer at their short names too.
+  for (const [i, world] of ['/scenes/alpine', '/dunes', '/scenes/harbor', '/caldera'].entries()) {
     request(m, world)
     run(m, 12)
     assert.equal(r[M.world], recipes[i], world)
     assert.deepEqual([...r.subarray(M.roof, M.roof + 4)], architecture[i], world)
   }
-  request(m, '/dusk')
+  request(m, '/time/dusk')
   run(m, 12)
   assert.deepEqual([r[M.hour], r[M.minute]], [18, 20])
   for (const [path, rate] of [['/timelapse', 6], ['/hyperlapse', 30], ['/realtime', 1]] as const) {
@@ -257,7 +259,7 @@ test('easter eggs run commands from ROM, and /ls lists every path in flash', () 
     if (e.path !== '/ls') assert.equal(listed.some((l) => l === e.path || l.startsWith(e.path + ' ')), !e.hidden, e.path)
   // Every listed path is a link, even on a tall panel or a narrow one where
   // long paths wrap.
-  for (const [cols, rows] of [[30, 42], [18, 71]]) {
+  for (const [cols, rows] of [[28, 45], [18, 71]]) {
     const tall = boot('/ls', cols, rows)
     const listed = entries
       .filter((e) => !e.hidden && e.path !== '/ls')

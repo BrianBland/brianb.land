@@ -47,6 +47,57 @@ const egg = (path: string, title: string, body: string, run?: Run, hidden = fals
   hidden,
   egg: true,
 })
+/** Commands, grouped into directories. Each also answers at its short name. */
+const groups: [dir: string, about: string, commands: [name: string, body: string, run: Run][]][] = [
+  [
+    'scenes',
+    'Each loads a world and its buildings.',
+    [
+      ['alpine', 'Alpine.', [Command.scene, Preset.alpine]],
+      ['dunes', 'Dunes.', [Command.scene, Preset.dunes]],
+      ['harbor', 'Harbor.', [Command.scene, Preset.harbor]],
+      ['caldera', 'Caldera.', [Command.scene, Preset.caldera]],
+      ['city', 'Permits approved. The valley is no longer quiet.', [Command.scene, Preset.city]],
+      ['keep', 'A city of spires above the lake.', [Command.scene, Preset.keep]],
+    ],
+  ],
+  [
+    'weather',
+    'The weather drifts on its own, from wherever these leave it.',
+    [
+      ['storm', 'Barometer falling.', [Command.storm, 0]],
+      ['fog', 'Fog rolling in.', [Command.fog, 0]],
+      ['clear', 'Skies clearing.', [Command.clear, 0]],
+    ],
+  ],
+  [
+    'time',
+    'Set the clock, or its speed.',
+    [
+      ['dawn', 'Rise and shine.', time(5, 50)],
+      ['noon', 'High noon.', time(12)],
+      ['dusk', 'Golden hour.', time(18, 20)],
+      ['midnight', 'Lights out, mostly.', time(0)],
+      ['timelapse', 'Six hours a minute. Click the clock for faster.', [Command.lapse, Lapse.fast]],
+      ['hyperlapse', 'A day every 48 seconds.', [Command.lapse, Lapse.faster]],
+      ['realtime', 'Back to the wall clock.', [Command.lapse, Lapse.real]],
+    ],
+  ],
+]
+/** A directory page listing its commands, each command, and its hidden short name. */
+const directory = ([dir, about, commands]: (typeof groups)[number]): Entry[] => [
+  {
+    path: '/' + dir,
+    kind: 'page',
+    title: dir + ' — brianb.land',
+    body: about + '\n\n' + commands.map(([name]) => `[${name}](/${dir}/${name})`).join('\n') + '\n\n[home](/)',
+    egg: true,
+  },
+  ...commands.flatMap(([name, body, run]): Entry[] => {
+    const page = { ...egg('/' + dir + '/' + name, name, body, run), body: body + `\n\n[${dir}](/${dir})  [home](/)` }
+    return [page, { ...page, path: '/' + name, hidden: true }]
+  }),
+]
 const HOME = '[about](/about)  [projects](/projects)  [contact](/contact)'
 
 /** This site's source. */
@@ -150,22 +201,7 @@ This page runs on BB-32E, a 32-bit RISC-V computer with 64 KiB of RAM. Its firmw
   egg('/sudo', 'sudo', 'brian is not in the sudoers file. This incident will be reported.'),
   egg('/teapot', '418', "418 I'm a teapot. BB-32E does not brew coffee, though it can run warm."),
   egg('/rm -rf', 'rm', 'Permission denied. Flash is read only, and so is the glass. Mostly.', undefined, true),
-  egg('/storm', 'storm', 'Barometer falling.', [Command.storm, 0]),
-  egg('/fog', 'fog', 'Fog rolling in.', [Command.fog, 0]),
-  egg('/clear', 'clear', 'Skies clearing.', [Command.clear, 0]),
-  egg('/dawn', 'dawn', 'Rise and shine.', time(5, 50)),
-  egg('/noon', 'noon', 'High noon.', time(12)),
-  egg('/dusk', 'dusk', 'Golden hour.', time(18, 20)),
-  egg('/midnight', 'midnight', 'Lights out, mostly.', time(0)),
-  egg('/timelapse', 'timelapse', 'Six hours a minute. Click the clock for faster.', [Command.lapse, Lapse.fast]),
-  egg('/hyperlapse', 'hyperlapse', 'A day every 48 seconds.', [Command.lapse, Lapse.faster]),
-  egg('/realtime', 'realtime', 'Back to the wall clock.', [Command.lapse, Lapse.real]),
-  egg('/alpine', 'Alpine', 'Alpine.', [Command.scene, Preset.alpine]),
-  egg('/dunes', 'Dunes', 'Dunes.', [Command.scene, Preset.dunes]),
-  egg('/harbor', 'Harbor', 'Harbor.', [Command.scene, Preset.harbor]),
-  egg('/caldera', 'Caldera', 'Caldera.', [Command.scene, Preset.caldera]),
-  egg('/city', 'city', 'Permits approved. The valley is no longer quiet.', [Command.scene, Preset.city]),
-  egg('/keep', 'keep', 'A city of spires above the lake.', [Command.scene, Preset.keep]),
+  ...groups.flatMap(directory),
 ]
 
 // The directory listing is the store's own table of contents, sorted by
