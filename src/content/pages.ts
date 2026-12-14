@@ -176,7 +176,7 @@ export const entries: Entry[] = [
   {
     path: '/',
     kind: 'page',
-    title: 'brianb.land — Brian Bland',
+    title: 'brianb.land',
     description: 'Brian Bland. A small, living computer you can take apart.',
     body: HOME,
   },
