@@ -30,11 +30,12 @@ export function fromLab(L: number, a: number, b: number) {
 
 // Keep a single editable palette. Each display mode grades the shadows and
 // highlights around its own midtone hue. One turn is exactly 256 steps.
+// Gamma above 1 sinks the shadows toward black.
 const grades = [
-  { shadow: 0, highlight: 0, chroma: 1, lift: 0 },
-  { shadow: -123, highlight: 86, chroma: 1.98, lift: 0.72 },
-  { shadow: -105, highlight: 99, chroma: 1.87, lift: 0.38 },
-  { shadow: -96, highlight: 109, chroma: 2.75, lift: 0.39 },
+  { shadow: 0, highlight: 0, chroma: 1, lift: 0, gamma: 1 },
+  { shadow: -123, highlight: 86, chroma: 1.98, lift: 0.72, gamma: 1 },
+  { shadow: -105, highlight: 99, chroma: 1.87, lift: 0.38, gamma: 1 },
+  { shadow: -96, highlight: 109, chroma: 2.75, lift: -0.12, gamma: 1.2 },
 ]
 export function gradedPalette(r: Uint8Array, world = r[M.world] & 3) {
   const output = r.slice(M.palette, M.ticks)
@@ -51,7 +52,8 @@ export function gradedPalette(r: Uint8Array, world = r[M.world] & 3) {
     const angle = ((rotation + curve) * Math.PI) / 180
     const cos = Math.cos(angle) * grade.chroma,
       sin = Math.sin(angle) * grade.chroma
-    output.set(fromLab(L + grade.lift * L * (1 - L), a * cos - b * sin, a * sin + b * cos), k)
+    const lit = L + grade.lift * L * (1 - L)
+    output.set(fromLab(lit ** grade.gamma, a * cos - b * sin, a * sin + b * cos), k)
   }
   return output
 }

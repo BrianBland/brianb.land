@@ -81,6 +81,8 @@ export type Daylight = {
   fog: number
   wind: number
   storm: boolean
+  /** Caldera's fog is volcanic smoke: dark, not pale. */
+  smoke: boolean
 }
 export function daylight(r: Uint8Array): Daylight {
   const hour = (r[M.hour] % 24) + (r[M.minute] % 60) / 60 + (r[M.second] % 60) / 3600
@@ -94,30 +96,34 @@ export function daylight(r: Uint8Array): Daylight {
     fog: r[M.fog] / 255,
     wind: (r[M.wind] - 64) / 64,
     storm: (r[M.weather] & 2) !== 0,
+    smoke: (r[M.world] & 3) === 3,
   }
 }
 /** A key that changes when the palette grade should be recomputed. */
 export const gradeKey = (d: Daylight) =>
-  Math.round(d.light * 48) * 10000 + Math.round(d.warmth * 32) * 100 + Math.round(d.rain * 16)
+  Math.round(d.light * 48) * 10000 + Math.round(d.warmth * 32) * 100 + Math.round(d.rain * 16) + (d.smoke ? 1e7 : 0)
 
 /**
  * Grades the palette for the time of day. Night is the palette as authored.
  * Day lifts the shadows toward a pale sky, dawn and dusk warm the highlights,
- * and rain greys everything down.
+ * and rain greys everything down. Over the caldera the sun only half lifts
+ * the dark, through a warm ash haze.
  */
 export function gradeForDay(palette: Uint8Array, d: Daylight) {
+  const daylight = d.smoke ? 0.45 : 1
+  const warmth = d.smoke ? Math.max(d.warmth, 0.6 * d.light) : d.warmth
   if (d.light < 0.01 && d.warmth < 0.01 && d.rain < 0.01) return palette
   for (let i = 0; i < 32; i++) {
     if (i === 16 || i === 17) continue
     const k = i * 3
     let [L, a, b] = toLab(palette[k], palette[k + 1], palette[k + 2])
-    const lift = d.light * (0.3 - 0.1 * d.rain)
+    const lift = daylight * d.light * (0.3 - 0.1 * d.rain)
     L = L + lift * (1 - L) * (0.55 + 0.45 * (1 - L))
-    const chroma = (1 - 0.25 * d.light) * (1 - 0.5 * d.rain)
+    const chroma = (1 - 0.25 * daylight * d.light) * (1 - 0.5 * d.rain)
     a *= chroma
-    b = b * chroma - 0.02 * d.light * (1 - d.warmth)
-    a += 0.045 * d.warmth * L
-    b += 0.07 * d.warmth * L
+    b = b * chroma - 0.02 * d.light * (1 - warmth)
+    a += 0.045 * warmth * L
+    b += 0.07 * warmth * L
     L *= 1 - 0.14 * d.rain
     palette.set(fromLab(L, a, b), k)
   }
@@ -201,10 +207,11 @@ export function daySky(
   if (d.light < 0.01 && d.warmth < 0.01) return
   ctx.save()
   ctx.clip(sky)
-  // A pale wash hides the stars by day.
+  // A pale wash hides the stars by day. Over the caldera it is an ash haze,
+  // dark overhead and glowing red toward the vent.
   const wash = ctx.createLinearGradient(0, 0, 0, h * 0.75)
-  wash.addColorStop(0, ink[9])
-  wash.addColorStop(1, ink[13])
+  wash.addColorStop(0, ink[d.smoke ? 3 : 9])
+  wash.addColorStop(1, ink[d.smoke ? 9 : 13])
   ctx.globalAlpha = d.light * (0.5 - 0.2 * d.rain)
   ctx.fillStyle = wash
   ctx.fillRect(0, 0, w, h)
@@ -268,7 +275,7 @@ export class Weather {
         const rx = w * (0.35 + 0.4 * b),
           ry = h * (0.06 + 0.07 * a)
         const bank = ctx.createRadialGradient(0, 0, 0, 0, 0, 1)
-        bank.addColorStop(0, ink[d.light > 0.5 ? 14 : 10])
+        bank.addColorStop(0, ink[d.smoke ? (d.light > 0.5 ? 6 : 4) : d.light > 0.5 ? 14 : 10])
         bank.addColorStop(1, 'transparent')
         ctx.save()
         ctx.translate(x, y)
@@ -280,8 +287,8 @@ export class Weather {
       }
       const veil = ctx.createLinearGradient(0, h * 0.3, 0, h)
       veil.addColorStop(0, 'transparent')
-      veil.addColorStop(0.5, ink[d.light > 0.5 ? 12 : 8])
-      veil.addColorStop(1, ink[d.light > 0.5 ? 10 : 6])
+      veil.addColorStop(0.5, ink[d.smoke ? 5 : d.light > 0.5 ? 12 : 8])
+      veil.addColorStop(1, ink[d.smoke ? 3 : d.light > 0.5 ? 10 : 6])
       ctx.globalAlpha = d.fog * 0.5
       ctx.fillStyle = veil
       ctx.fillRect(0, 0, w, h)
