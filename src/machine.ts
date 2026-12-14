@@ -373,11 +373,12 @@ export class Machine extends Core {
   /**
    * SND's controls and the bits of each you'd hear go: the high bits of a
    * level or a time, any step of a pattern, the low bits of the wave and
-   * the loop. Its playback position is left out; it's rewritten every step.
+   * the loop. Its playback position is left out, since it's rewritten every
+   * step, and so is the mix gate, where one hit can mute most of the music.
    */
   private static sndControls: [number, number][] = [
     [M.lead, 0xe0], [M.bass, 0xe0], [M.pad, 0xe0], [M.attack, 0xf0], [M.swing, 0xf0],
-    [M.tone, 0xf0], [M.echo, 0xf0], [M.repeat, 0xf0], [M.delay, 0xf0], [M.mixGate, 0xff],
+    [M.tone, 0xf0], [M.echo, 0xf0], [M.repeat, 0xf0], [M.delay, 0xf0],
     [M.tempo, 0xf0], [M.pattern, 0xff], [M.loop, 0x0f],
   ]
   private static sndVoice: [number, number][] = [
