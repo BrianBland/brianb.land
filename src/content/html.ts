@@ -28,14 +28,10 @@ export function pageHTML(i: number, path = entries[i].path) {
   return `<h1>${esc(heading)}</h1>${body}`
 }
 
-/** Fills the app shell for one page: title, description and readable text. */
+/** Fills the app shell for one page: title and readable text. */
 export function prerender(shell: string, i: number) {
   const e = entries[i]
   return shell
     .replace(/<title>[^<]*<\/title>/, `<title>${esc(e.title)}</title>`)
-    .replace(
-      /<meta name="description" content="[^"]*"/,
-      `<meta name="description" content="${esc(e.description ?? entries[0].description ?? '')}"`,
-    )
     .replace('<!--page-->', pageHTML(i))
 }

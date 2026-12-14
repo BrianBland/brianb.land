@@ -32,7 +32,6 @@ export type Entry = {
   title: string
   /** Page text, or the destination URL of an external link. */
   body: string
-  description?: string
   run?: Run
   /** Left out of the directory listing. */
   hidden?: boolean
@@ -177,14 +176,12 @@ export const entries: Entry[] = [
     path: '/',
     kind: 'page',
     title: 'brianb.land',
-    description: 'Brian Bland. A small, living computer you can take apart.',
     body: HOME,
   },
   {
     path: '/about',
     kind: 'page',
     title: 'About — brianb.land',
-    description: 'Brian Bland, software engineer.',
     body: `Brian Bland. Software engineer, mostly backend and systems: protocols, performance and data, plus the occasional bike arcade.
 
 This page runs on BB-32E, a 32-bit RISC-V computer with 64 KiB of RAM. Its firmware found this text in flash, wrapped it to fit your screen and drew it on an LCD you can press, crack and open up.
@@ -195,7 +192,6 @@ This page runs on BB-32E, a 32-bit RISC-V computer with 64 KiB of RAM. Its firmw
     path: '/contact',
     kind: 'page',
     title: 'Contact — brianb.land',
-    description: 'How to reach Brian Bland.',
     body: `[email](/email)  contact@brianb.land
 [github](/github)
 [x](/x)
@@ -207,7 +203,6 @@ This page runs on BB-32E, a 32-bit RISC-V computer with 64 KiB of RAM. Its firmw
     path: '/projects',
     kind: 'page',
     title: 'Projects — brianb.land',
-    description: 'Things Brian Bland has built.',
     body: `${projects
       .map(([name, line]) => {
         const extra = extras[name] ? ` ([${extras[name][0]}](${extras[name][1]}))` : ''
