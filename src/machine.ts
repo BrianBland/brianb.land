@@ -120,8 +120,8 @@ export const M = {
   edit: 0x9fe,
   total: 0x9ff,
   linkTable: 0xa00,
-  request: 0xa40,
-  screen: 0xa80,
+  request: 0xac0,
+  screen: 0xb00,
   video: 0x1000,
   mirror: 0xdc00,
 } as const

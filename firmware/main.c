@@ -251,12 +251,13 @@ static void render(void) {
     if (*s == LINK_START) {
       if (all == pick) spot = row;
       if (row < SCROLL) above++;
-      else if (visible() && NLINKS < MAX_LINKS && width <= COLS) {
+      else if (visible() && NLINKS < MAX_LINKS) {
         if (all == pick) SEL = NLINKS;
         u8 *l = LINKS + (NLINKS++ << 2);
         l[0] = row - SCROLL;
         l[1] = col;
-        l[2] = width;
+        // A label wider than the panel wraps; its first row is the target.
+        l[2] = width > COLS ? COLS : width;
         l[3] = s[1];
       }
       all++;

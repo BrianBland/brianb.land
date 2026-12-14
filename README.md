@@ -120,9 +120,9 @@ Tap the crystal or its traces to disturb CPU speed, animation timing, tempo and 
 | 09B0–09DF | The address the line is animating toward |
 | 09E0–09EF | Key ring. The browser writes characters and control codes (8 Backspace, 9 Tab, 11 Shift-Tab, 13 Enter, 17/18 up/down, 19/20 page up/down, 21/22 previous/next link, 27 Escape). |
 | 09F0–09FF | Console: columns, rows, view, scroll, page, link count, selection, pointer column and row, events (1 click, 2 navigate, 4 resize), key write and read indices, output latch (1 commit, 2 open external link, 4 open hardware) and its argument, edit flag, total lines |
-| 0A00–0A3F | Link table: row, column, length and page store entry for up to 16 visible links |
-| 0A40–0A7F | Request path |
-| 0A80–0FFF | Text screen, columns × rows characters |
+| 0A00–0ABF | Link table: row, column, length and page store entry for up to 48 visible links |
+| 0AC0–0AFF | Request path |
+| 0B00–0FFF | Text screen, columns × rows characters |
 | 1000–DBFF | Indexed landscape pixels |
 | DC00–FFFF | 128 × 72 RGB332 board feedback |
 | 10000–17FFF | Flash: firmware code, executed in place. Stores trap. |

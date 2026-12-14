@@ -255,6 +255,13 @@ test('easter eggs run commands from ROM, and /ls lists every path in flash', () 
   const listed = screen(lines).filter(Boolean)
   for (const e of entries)
     if (e.path !== '/ls') assert.equal(listed.some((l) => l === e.path || l.startsWith(e.path + ' ')), !e.hidden, e.path)
+  // Every listed path is a link, even on a tall panel or a narrow one where
+  // long paths wrap.
+  for (const [cols, rows] of [[30, 42], [18, 71]]) {
+    const tall = boot('/ls', cols, rows)
+    const listed = entries.filter((e) => !e.hidden && e.path !== '/ls').map((e) => resolve(e.path))
+    assert.deepEqual(links(tall).map((l) => l.entry), listed, `${cols}x${rows}`)
+  }
   // The usual ways of asking for a listing all get one.
   for (const alias of ['/dir', '/ls -la', '/tree', '/sitemap']) assert.deepEqual(screen(boot(alias, 40, 60)), screen(lines), alias)
   // External paths resolve too, as redirects.

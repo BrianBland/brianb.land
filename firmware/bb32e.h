@@ -70,13 +70,13 @@ enum { SFX_THUNDER = 0x80, SFX_HORN = 0x40 }; // bits 5-0: thunder distance
 #define OUTARG REG(0x9fd)
 #define EDIT REG(0x9fe)
 #define TOTAL REG(0x9ff)
-#define LINKS BUF(0xa00)   // 16 x {row, col, length, entry}
-#define REQUEST BUF(0xa40) // 64 byte path
-#define SCREEN BUF(0xa80)  // COLS x ROWS characters
+#define LINKS BUF(0xa00)   // 48 x {row, col, length, entry}
+#define REQUEST BUF(0xac0) // 64 byte path
+#define SCREEN BUF(0xb00)  // COLS x ROWS characters
 
 #define LINE_MAX 47
 #define REQUEST_MAX 63
-#define MAX_LINKS 16
+#define MAX_LINKS 48
 
 enum { EV_CLICK = 1, EV_NAVIGATE = 2, EV_RESIZE = 4 };
 // OUT_HARDWARE asks the host to run a device action, named by entry OUTARG.
