@@ -73,6 +73,7 @@ enum { SFX_THUNDER = 0x80, SFX_HORN = 0x40 }; // bits 5-0: thunder distance
 #define LINKS BUF(0xa00)   // 48 x {row, col, length, entry}
 #define REQUEST BUF(0xac0) // 64 byte path
 #define SCREEN BUF(0xb00)  // COLS x ROWS characters
+#define ICON BUF(0xdb00)   // 16 x 16 favicon, palette indices; bit 7 is clear
 
 #define LINE_MAX 47
 #define REQUEST_MAX 63

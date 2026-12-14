@@ -187,7 +187,7 @@ export class Display {
     this.h = h
     const dw = Math.round(w * dpr),
       dh = Math.round(h * dpr)
-    const budget = M.mirror - M.video
+    const budget = M.icon - M.video
     let pitch = Math.max(1, Math.ceil(Math.sqrt((dw * dh) / budget)))
     while (Math.ceil(dw / pitch) * Math.ceil(dh / pitch) > budget) pitch++
     const fw = Math.ceil(dw / pitch),
@@ -250,7 +250,7 @@ export class Display {
   private layers(w: number, h: number) {
     const { sky, cover } = this.extras
     if (!sky || !cover) return
-    const video = this.machine.ram.subarray(M.video, M.mirror)
+    const video = this.machine.ram.subarray(M.video, M.icon)
     for (const layer of [this.skyLayer, this.starLayer]) {
       layer.width = w
       layer.height = h
@@ -312,7 +312,7 @@ export class Display {
       this.arch = arch
       this.terrain = terrain
       landscape(
-        ram.subarray(M.video, M.mirror),
+        ram.subarray(M.video, M.icon),
         this.pixels.width,
         this.pixels.height,
         ram[M.world],

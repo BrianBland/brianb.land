@@ -3,6 +3,7 @@ import { Synth } from './audio.ts'
 import { Interference } from './interference.ts'
 import { M, Machine, Key } from './machine.ts'
 import { Lapse } from './content/pages.ts'
+import { Favicon } from './favicon.ts'
 import { Display } from './display.ts'
 import { Board } from './board.ts'
 import { Glass } from './glass/glass.ts'
@@ -18,6 +19,7 @@ const machine = new Machine(),
   r = machine.ram
 const boardEl = $<HTMLCanvasElement>('board'),
   screen = $<HTMLCanvasElement>('screen')
+const favicon = new Favicon(machine)
 const display = new Display(machine),
   glass = new Glass(machine, screen)
 const board = new Board(machine, boardEl.getContext('2d')!, display)
@@ -307,7 +309,9 @@ let consoleSeen = -1
 let hovered = -1
 function animate(ms: number) {
   const time = ms / 1000,
-    dt = Math.min(0.1, time - last)
+    dt = Math.min(0.1, time - last),
+    // The clock keeps wall time even when a background tab paused the loop.
+    wall = Math.max(0, time - last)
   last = time
   const still = motion.matches
   contact.advance(dt)
@@ -331,7 +335,7 @@ function animate(ms: number) {
     if (contact.idle > 8) $('repair').click()
   }
   terminal.service()
-  clock.advance(r, dt)
+  clock.advance(r, wall)
   display.clock = clock.text
   display.minutes = clock.seconds / 60
   if (display.music !== synth.playing) {
@@ -344,6 +348,7 @@ function animate(ms: number) {
     display.rain.strike()
     r[M.strike] = 0
   }
+  favicon.update(time, display.palette, display.day)
   glass.update(dt, time, still)
   // Hovering keeps the glass gently alive, so only real contact holds the scene.
   display.advance(ticks, timing.time, still, glass.engaged)

@@ -145,7 +145,7 @@ export class Circuit {
         const start = M.video + Math.floor(v * height) * width
         const bit = Math.floor(u * 5)
         const old = r[start]
-        for (let j = 0; j < 4 * width && start + j < M.mirror; j++)
+        for (let j = 0; j < 4 * width && start + j < M.icon; j++)
           m.write(start + j, r[start + j] ^ (1 << bit))
         s.report(
           (lane >= 0 ? 'BUS ' + hex(lane) + ' → ' : '') +

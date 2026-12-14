@@ -571,12 +571,51 @@ static void weather(void) {
   } else horn = 420;
 }
 
+// ---------------------------------------------------------------- favicon
+//
+// The browser tab shows a 16 x 16 panel at ICON. Like the LCD it holds palette
+// indices, so the sky behind the prompt follows the scene, weather and hour.
+
+static const u8 bayer[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
+// The prompt, four pixels wide, leftmost pixel in bit 3.
+static const u8 prompt[7] = {0x8, 0xc, 0x6, 0x3, 0x6, 0xc, 0x8};
+// Clear pixels that round off each corner.
+static const u8 corners[12] = {0, 1, 16, 14, 15, 31, 224, 240, 241, 239, 254, 255};
+static u8 icon_blink;
+
+/** Sky colours 1 to 3 down the icon, dithered like the LCD's sky. */
+static u8 sky(u8 x, u8 y) { return (u8)(16 + y + y + y + bayer[((y & 3) << 2) | (x & 3)]) >> 4; }
+
+static void icon_cursor(u8 on) {
+  for (u8 y = 10; y < 12; y++)
+    for (u8 x = 9; x < 13; x++) ICON[(y << 4) | x] = on ? 17 : sky(x, y);
+}
+
+static void icon_draw(void) {
+  for (u8 y = 0; y < 16; y++)
+    for (u8 x = 0; x < 16; x++) {
+      u8 c = sky(x, y);
+      if (y >= 4 && y < 11 && x >= 3 && x < 7 && (prompt[y - 4] >> (6 - x)) & 1) c = 16;
+      ICON[(y << 4) | x] = c;
+    }
+  for (u8 i = 0; i < 12; i++) ICON[corners[i]] = 0x80;
+  icon_cursor(1);
+}
+
+/** The icon's cursor blinks with the LCD's. */
+static void icon(void) {
+  if (BLINK == icon_blink) return;
+  icon_blink = BLINK;
+  icon_cursor(icon_blink);
+}
+
 // ---------------------------------------------------------------- main
 
 int main(void) {
   wait = 9;
   SEL = pick = 0xff;
   horn = 420;
+  icon_draw();
   // The host normally asks for a path before the first frame.
   if (!(EVENTS & EV_NAVIGATE)) {
     REQUEST[0] = '/';
@@ -589,5 +628,6 @@ int main(void) {
     if (dirty) render();
     typer();
     weather();
+    icon();
   }
 }

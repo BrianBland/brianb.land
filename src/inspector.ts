@@ -115,6 +115,8 @@ function describe(m: Machine, a: number) {
     )
   if (start === M.code) return m.decode(a & ~3)
   if (start === M.video) return 'Pixel · color ' + (b & 31)
+  if (start === M.icon)
+    return `Favicon ${(a - start) & 15},${(a - start) >> 4} · ` + (b & 0x80 ? 'clear' : 'color ' + (b & 31))
   if (start === M.font)
     return 'Glyph ' + (fontChars[Math.floor((a - start) / 9)] ?? '–') + ' · row ' + ((a - start) % 9)
   return name
@@ -324,7 +326,7 @@ export class Inspector {
     if (this.addr >= M.terminal && this.addr < M.target) m.ram[M.hold] = 1
     if (
       (sceneAddresses.includes(this.addr) && this.addr !== M.auto) ||
-      (this.addr >= M.video && this.addr < M.mirror)
+      (this.addr >= M.video && this.addr < M.icon)
     )
       m.ram[M.auto] = 0
     m.write(this.addr, value)
@@ -420,6 +422,7 @@ export class Inspector {
                 M.terminal,
                 M.palette,
                 M.video,
+                M.icon,
                 M.mirror,
                 M.font,
                 M.string,

@@ -345,3 +345,23 @@ test('secret pages answer from flash but appear in no listing', () => {
   const listing = screen(boot('/ls', 40, 60)).join('\n')
   for (const e of entries.filter((e) => e.secret)) assert.ok(!listing.includes(e.path), e.path)
 })
+
+test('the firmware draws the favicon and blinks its cursor with the LCD', () => {
+  const m = boot('/')
+  const r = m.ram
+  const at = (x: number, y: number) => r[M.icon + y * 16 + x]
+  // The prompt in colour 16 over a sky of colours 1 to 3, with clear corners.
+  assert.equal(at(3, 4), 16)
+  assert.equal(at(6, 7), 16)
+  assert.ok(at(8, 8) >= 1 && at(8, 8) <= 3)
+  for (const [x, y] of [[0, 0], [15, 0], [0, 15], [15, 15]]) assert.equal(at(x, y), 0x80)
+  // The cursor follows BLINK, and a pixel the cursor does not cover stays as written.
+  r[M.icon + 2 * 16 + 8] = 13
+  const states = new Set<number>()
+  for (let i = 0; i < 70; i++) {
+    run(m, 1)
+    states.add(at(10, 10))
+  }
+  assert.ok(states.has(17) && [...states].some((c) => c < 16))
+  assert.equal(at(8, 2), 13)
+})

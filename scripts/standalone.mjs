@@ -8,7 +8,7 @@ const inline = (path) => {
   return 'data:' + type + ';base64,' + readFileSync('dist/' + path).toString('base64')
 }
 const page = read('index.html')
-  .replaceAll('/chip.svg', inline('chip.svg'))
+  .replaceAll('/favicon.svg', inline('favicon.svg'))
   .replace(
     /<link rel="stylesheet"[^>]*href="([^"]+)"[^>]*>/g,
     (_, path) => '<style>' + read(path).replace(/\/assets\/[\w.-]+/g, inline) + '</style>',

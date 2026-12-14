@@ -3,6 +3,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { entries } from '../src/content/pages.ts'
 import { prerender } from '../src/content/html.ts'
+import { iconSvg, iconPng, iconIco } from './icon.ts'
 
 const shell = readFileSync('dist/index.html', 'utf8')
 if (!shell.includes('<!--page-->')) throw new Error('dist/index.html has no page slot')
@@ -28,6 +29,11 @@ entries.forEach((e, i) => {
   writeFileSync(dir + '/index.html', html)
   console.log('prerendered', e.path)
 })
+
+// The favicon as the firmware first draws it. The page repaints it live.
+writeFileSync('dist/favicon.svg', iconSvg())
+writeFileSync('dist/favicon.ico', iconIco())
+writeFileSync('dist/apple-touch-icon.png', iconPng(180, true))
 
 // For Cloudflare, which serves dist/ as static assets: real redirects for
 // external paths (the pages above stay as a fallback for other hosts),

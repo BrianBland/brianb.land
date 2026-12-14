@@ -123,6 +123,8 @@ export const M = {
   request: 0xac0,
   screen: 0xb00,
   video: 0x1000,
+  /** The favicon: 16 × 16 palette indices. Bit 7 is transparent. */
+  icon: 0xdb00,
   mirror: 0xdc00,
 } as const
 /** Contact map resolution. */
@@ -217,12 +219,15 @@ export const regions = [
   [M.request, 'Request'],
   [M.screen, 'Text'],
   [M.video, 'Scenery'],
+  [M.icon, 'Favicon'],
   [M.mirror, 'Mirror'],
 ] as const
 
 export class Machine extends Core {
   frames = 0
   videoRevision = 0
+  /** Bumped by any write to the favicon. */
+  iconRevision = 0
   /** Bumped by any write to the console's address line, text or links. */
   consoleRevision = 0
   onMirrorWrite?: (index: number, value: number) => void
@@ -300,10 +305,11 @@ export class Machine extends Core {
     if (addr >= M.mirror && addr < this.ram.length) this.onMirrorWrite?.(addr - M.mirror, value)
     if (
       (addr >= M.palette && addr < M.ticks) ||
-      (addr >= M.video && addr < M.mirror) ||
+      (addr >= M.video && addr < M.icon) ||
       (addr >= M.hue && addr < M.hue + 4)
     )
       this.videoRevision++
+    if (addr >= M.icon && addr < M.mirror) this.iconRevision++
   }
   blank() {
     super.blank()
@@ -314,7 +320,7 @@ export class Machine extends Core {
       r[M.row] = (r[M.row] + 1) % ROWS
       for (let p = index; p < index + COLS; p++) if (r[p]) this.write(p, Math.max(0, r[p] - 105))
     }
-    this.lastRead = M.video + ((r[M.ticks] * 239 + r[M.row]) % (M.mirror - M.video))
+    this.lastRead = M.video + ((r[M.ticks] * 239 + r[M.row]) % (M.icon - M.video))
     r[M.scan] = r[this.lastRead]
   }
   scar(x: number, y: number, amount: number) {

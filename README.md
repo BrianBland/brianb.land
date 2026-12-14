@@ -123,7 +123,8 @@ Tap the crystal or its traces to disturb CPU speed, animation timing, tempo and 
 | 0A00–0ABF | Link table: row, column, length and page store entry for up to 48 visible links |
 | 0AC0–0AFF | Request path |
 | 0B00–0FFF | Text screen, columns × rows characters |
-| 1000–DBFF | Indexed landscape pixels |
+| 1000–DAFF | Indexed landscape pixels |
+| DB00–DBFF | Favicon: 16 × 16 palette indices, bit 7 clear. The firmware draws a prompt over the sky's colours 1–3 and blinks the cursor with the LCD's; the tab shows it through the LCD's graded palette, so its sky follows the scene, weather and hour. |
 | DC00–FFFF | 128 × 72 RGB332 board feedback |
 | 10000–17FFF | Flash: firmware code, executed in place. Stores trap. |
 | 18000– | Flash: page store. A count, the not-found entry, then ten-byte entries (path, body and title offsets, a command and its argument, kind) and NUL-terminated strings. The command, if any, is a firmware routine the page runs when it opens: a scene preset, weather, a time of day or a clock speed. Links are encoded as 01, entry index, label, 02. |
