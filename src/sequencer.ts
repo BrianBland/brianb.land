@@ -70,7 +70,7 @@ export class Sequencer {
             (step + 1) +
             ' · ' +
             (active.play ? pitchName(active.note) : 'Rest')
-        : 'Ⅱ Music off',
+        : '‖ Music off',
     )
     const loop = root.querySelector<HTMLElement>('#loopBar')!
     selected(loop, !!r[M.loop])

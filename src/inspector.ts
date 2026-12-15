@@ -211,11 +211,13 @@ export class Inspector {
       if (d.key !== undefined) this.key(d.key)
       if (d.channel !== undefined) this.select(this.selectedColor() + Number(d.channel))
       switch (el.id) {
-        case 'address':
-        case 'byte':
-          this.pad = this.pad === el.id ? null : el.id
+        case 'at':
+        case 'byte': {
+          const pad = el.id === 'at' ? 'address' : 'byte'
+          this.pad = this.pad === pad ? null : pad
           this.buffer = ''
           break
+        }
         case 'resetMusic':
           if (this.tab === 5) machine.resetChip()
           else machine.resetSpeaker()
@@ -514,7 +516,7 @@ export class Inspector {
       : `<div class="columns"><div class="preview">${preview}</div>
    <div class="controls">${this.controls(tab)}</div>
    <div id="editor">
-   <div class="row"><button id="address" title="Enter address"></button><span id="desc"></span><button id="byte" title="Enter hex byte"></button></div>
+   <div class="row"><span id="desc"></span><button id="at" title="Enter address"></button><button id="byte" title="Enter hex byte"></button></div>
    <div class="bits">${list(8, (i) => button('bit', i, '<b></b><small></small>'))}</div>
    <div class="word" hidden>${list(
      4,
@@ -526,12 +528,12 @@ export class Inspector {
     const debug = part === 0 || part === 4
     const music = tab === 5 || tab === 6
     const actions = debug
-      ? '<button id="pause"></button><button id="step">Step</button><button id="reboot" title="Discard edits">Reboot ↻</button>'
+      ? '<button id="pause"></button><button id="step">Step</button><button id="reboot" title="Discard edits">Reboot</button>'
       : music
         ? `<button id="resetMusic">Reset ${tab === 5 ? 'SND' : 'amp'}</button>`
         : ''
     this.root.innerHTML = `<section aria-label="Machine inspector">
-   <div class="panel-head"><button id="back" aria-label="Back to board">←</button><strong>${p.name}</strong>${music ? '<button id="music">♪ Music</button>' : ''}<button id="returnScreen" aria-label="Repair display" title="Repair display">${$('repair').innerHTML}</button></div>
+   <div class="panel-head"><button id="back" aria-label="Back to board">←</button><strong>${p.name}</strong>${music ? '<button id="music">♪ Music</button>' : ''}<button id="returnScreen" aria-label="Repair display" title="Repair display"></button></div>
    ${content}
    <div id="actions">${actions}<span id="status"></span></div></section>`
     if (tab > 0 && tab < 4) $('tap').onclick = (e) => this.pick(e)
@@ -588,7 +590,7 @@ export class Inspector {
       this.root.querySelectorAll<HTMLElement>(selector).forEach(fn)
     text($('status'), m.fault || '')
     const pause = this.root.querySelector<HTMLButtonElement>('#pause')
-    if (pause) text(pause, this.paused || m.fault ? '▶ Run' : 'Ⅱ Pause')
+    if (pause) text(pause, this.paused || m.fault ? '▶ Run' : '‖ Pause')
     if (this.bank) {
       if (this.tab === 5 || this.tab === 6)
         text($('music'), $('audio').getAttribute('aria-pressed') === 'true' ? '♪ Mute' : '♪ Play')
@@ -643,6 +645,7 @@ export class Inspector {
       each('.channel', (el, i) => {
         const slider = el.querySelector('input')!
         slider.value = String(r[idx + i])
+        slider.style.setProperty('--fill', (r[idx + i] / 2.55).toFixed(1) + '%')
         text(el.querySelector('output')!, slider.value)
         el.querySelector('button')!.classList.toggle('selected', a === idx + i)
       })
@@ -725,7 +728,7 @@ export class Inspector {
       const same = el.closest('.registers') && isReg(a) ? (a & ~3) === addr : addr === a
       el.classList.toggle('selected', el.closest('.map') ? bank === addr : same)
     })
-    text($('address'), '$' + (this.pad === 'address' ? this.buffer.padEnd(4, '_') : hex(a, 4)))
+    text($('at'), '$' + (this.pad === 'address' ? this.buffer.padEnd(4, '_') : hex(a, 4)))
     text($('byte'), this.pad === 'byte' ? this.buffer.padEnd(2, '_') : hex(b))
     this.root.querySelector<HTMLElement>('.keys')!.hidden = !this.pad
     text($('desc'), this.pad === 'address' ? 'Address' : this.pad ? 'Hex byte' : describe(m, a))

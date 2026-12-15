@@ -1,5 +1,11 @@
 @import '@fontsource/ibm-plex-mono/latin-500.css';
 @import '@fontsource/ibm-plex-mono/latin-600.css';
+/* The panel's own 6x9 font, for anything that belongs to the machine. */
+@font-face {
+  font-family: BB32E;
+  src: url('./bb32e.woff2') format('woff2');
+  font-display: block;
+}
 * {
   box-sizing: border-box;
 }
@@ -97,6 +103,7 @@ footer {
   :root {
     --pad: 20px;
   }
+
   footer {
     bottom: calc(env(safe-area-inset-bottom) + 15px);
     font-size: 12px;
@@ -116,6 +123,10 @@ footer {
     --pad: 13px;
   }
 }
+#boardScreens {
+  pointer-events: none;
+}
+main:has(.inspect) #boardScreens,
 main:has(.inspect) #board {
   transition: transform 0.45s cubic-bezier(0.2, 0.7, 0.25, 1);
 }
@@ -134,15 +145,65 @@ main:has(.inspect) #board {
 #audio {
   margin-left: auto;
 }
-#repair {
-  min-width: 48px;
-  min-height: 48px;
-  color: var(--green);
-  margin-left: -10px;
+/* On the board, the footer's controls are machine parts: panel font,
+   panel inks, pixel icons. */
+#repair,
+#audio:not(.offscreen) {
+  min-height: 44px;
+  padding: 0 14px;
+  gap: 12px;
+  font: 22px BB32E, 'IBM Plex Mono', monospace;
+  font-synthesis: none;
+  -webkit-font-smoothing: none;
+  color: #93dcaf;
+  background: #0a1d27;
+  box-shadow: inset 0 0 0 2px #103f48;
+  text-shadow: 0 0 6px #55ffad55;
+  transition: none;
 }
-#repair svg {
-  width: 28px;
-  filter: drop-shadow(0 0 6px #54ffb948);
+#repair:hover,
+#audio:not(.offscreen):hover {
+  color: #e2ffdc;
+  box-shadow: inset 0 0 0 2px #53ae96;
+}
+#audio:not(.offscreen)[aria-pressed='true'] {
+  color: var(--green);
+  background: #12505a;
+  box-shadow:
+    inset 0 0 0 2px var(--green),
+    0 0 10px #55ffad55;
+}
+#repair {
+  min-width: 52px;
+  color: var(--green);
+}
+#repair svg,
+#audio:not(.offscreen) svg {
+  display: none;
+}
+#repair::before,
+#audio:not(.offscreen)::before {
+  content: '';
+  background: currentColor;
+  mask: var(--icon) center / contain no-repeat;
+  filter: drop-shadow(0 0 3px #55ffad77);
+}
+#repair::before {
+  --icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2013%209%22%20shape-rendering%3D%22crispEdges%22%3E%3Cpath%20d%3D%22M0%200h13v1h-13zM0%201h1v1h-1zM6%201h1v1h-1zM12%201h1v1h-1zM0%202h1v1h-1zM7%202h1v1h-1zM12%202h1v1h-1zM0%203h1v1h-1zM6%203h1v1h-1zM12%203h1v1h-1zM0%204h1v1h-1zM7%204h2v1h-2zM12%204h1v1h-1zM0%205h1v1h-1zM9%205h1v1h-1zM12%205h1v1h-1zM0%206h13v1h-13zM5%207h3v1h-3zM3%208h7v1h-7z%22%2F%3E%3C%2Fsvg%3E");
+  width: 26px;
+  height: 18px;
+}
+@media (max-width: 600px) {
+  #repair,
+  #audio:not(.offscreen) {
+    font-size: 11px;
+    min-height: 40px;
+  }
+}
+#audio:not(.offscreen)::before {
+  --icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%209%208%22%20shape-rendering%3D%22crispEdges%22%3E%3Cpath%20d%3D%22M4%200h1v1h-1zM4%201h1v1h-1zM2%202h1v1h-1zM4%202h1v1h-1zM6%202h1v1h-1zM0%203h1v1h-1zM2%203h1v1h-1zM4%203h1v1h-1zM6%203h1v1h-1zM8%203h1v1h-1zM0%204h1v1h-1zM2%204h1v1h-1zM4%204h1v1h-1zM6%204h1v1h-1zM8%204h1v1h-1zM2%205h1v1h-1zM4%205h1v1h-1zM6%205h1v1h-1zM4%206h1v1h-1zM4%207h1v1h-1z%22%2F%3E%3C%2Fsvg%3E");
+  width: 18px;
+  height: 16px;
 }
 footer {
   z-index: 1;

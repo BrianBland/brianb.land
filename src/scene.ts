@@ -261,11 +261,14 @@ export function sceneMarkup(bank: Bank) {
           `<button data-bit="${i}" aria-label="${label}, bit ${7 - i}, ${part}"><b></b><small>${part}</small></button>`,
       )
       .join('')
-    return `<div class="register ${address === M.wave || address === M.world ? 'selector' : ''}" data-register="${address}">
-      <div class="reg-name"><span>$${hex(address, 4)}</span> ${label}</div>
+    // Bits named by word, not weight, need room for the word.
+    const named = bits.some((part) => !/^\d+$/.test(part)) ? ' named' : ''
+    return `<div class="register${address === M.wave || address === M.world ? ' selector' : ''}${named}" data-register="${address}">
+      <div class="reg-name">${label}</div>
       <div class="bits">${cells}</div>
-      <button class="reg-byte" aria-label="Enter ${label} in hex" aria-expanded="false"></button>
       <output></output>
+      <span class="reg-addr">$${hex(address, 4)}</span>
+      <button class="reg-byte" aria-label="Enter ${label} in hex" aria-expanded="false"></button>
     </div>`
   }
   const legendRow = `<div class="scene-legend"><span>${audio ? 'Wave ID' : 'Scene ID'}</span>${legend}</div>`
@@ -284,11 +287,11 @@ export function sceneMarkup(bank: Bank) {
     : banks[bank].map(row).join('')
   const header =
     bank === 'speaker'
-      ? '<div class="path-label">SND → Amplifier → Speaker</div><canvas id="scope" aria-label="Speaker output" width="800" height="76"></canvas>'
+      ? '<div class="path-label">SND → Amplifier → Speaker</div><canvas id="scope" aria-label="Speaker output" width="200" height="20"></canvas>'
       : bank === 'clock' || bank === 'power'
         ? '<div class="path-label">' +
           (bank === 'clock' ? 'XTAL → CPU · SND · Display' : 'VREG → 3.3 V rail') +
-          '</div><canvas id="scope" width="800" height="76"></canvas><div class="readout"><span id="reading"></span><button id="nominal">Restore defaults</button></div>'
+          '</div><canvas id="scope" width="200" height="20"></canvas><div class="readout"><span id="reading"></span><button id="nominal">Restore defaults</button></div>'
         : audio
           ? sequencerMarkup
           : bank === 'time'
@@ -363,40 +366,43 @@ export function renderScene(
   })
 }
 
-export function drawScope(ctx: CanvasRenderingContext2D, samples: Uint8Array, still: boolean) {
+/** A dotted graticule, then a trace one pixel wide, joined vertically. */
+function plot(ctx: CanvasRenderingContext2D, ink: string, y: (x: number) => number) {
   const { width: w, height: h } = ctx.canvas
   ctx.clearRect(0, 0, w, h)
-  ctx.strokeStyle = '#ffca79'
-  ctx.lineWidth = 2
-  ctx.beginPath()
-  for (let i = 0; i < samples.length; i++) {
-    const amplitude = still ? 0 : Math.tanh((samples[i] - 128) / 24)
-    ctx.lineTo((i * w) / (samples.length - 1), h * (0.5 + amplitude * 0.47))
+  ctx.fillStyle = '#0e303a'
+  for (let x = 0; x < w; x += 2) for (let r = 0; r <= 4; r++) ctx.fillRect(x, Math.min(h - 1, Math.round((r * h) / 4)), 1, 1)
+  for (let c = 0; c < 16; c++) for (let v = 1; v < h; v += 2) ctx.fillRect(Math.round((c * w) / 16), v, 1, 1)
+  ctx.fillStyle = ink
+  let last = -1
+  for (let x = 0; x < w; x++) {
+    const v = Math.max(0, Math.min(h - 1, Math.round(y(x / (w - 1)) * (h - 1))))
+    const top = last < 0 ? v : Math.min(v, last)
+    ctx.fillRect(x, top, 1, (last < 0 ? v : Math.max(v, last)) - top + 1)
+    last = v
   }
-  ctx.stroke()
+}
+export function drawScope(ctx: CanvasRenderingContext2D, samples: Uint8Array, still: boolean) {
+  plot(ctx, '#ffb45a', (t) => {
+    const amplitude = still ? 0 : Math.tanh((samples[Math.round(t * (samples.length - 1))] - 128) / 24)
+    return 0.5 + amplitude * 0.47
+  })
 }
 
 export function drawTiming(root: HTMLElement, timing: Timing, power: boolean, still: boolean) {
   const ctx = root.querySelector<HTMLCanvasElement>('#scope')!.getContext('2d')!
-  const { width: w, height: h } = ctx.canvas
   const value = power ? volts(timing.voltage * 255).toFixed(2) + ' V' : timing.speed.toFixed(2) + '×'
   set(
     root.querySelector('#reading')!,
     value + '  ·  ' + (timing.brownout ? 'Brownout' : (timing.rate * 60).toFixed(1) + ' Hz scan'),
   )
-  ctx.clearRect(0, 0, w, h)
-  ctx.lineWidth = 3
-  ctx.strokeStyle = power ? '#ffa276' : '#95eeff'
-  ctx.beginPath()
   const phase = still ? 0 : timing.time * 6
-  const points = power ? timing.railTrace.length : w
-  for (let i = 0; i < points; i++) {
-    const y = power
-      ? (still ? timing.voltage : timing.railTrace[i]) * 0.84 + 0.07
-      : Math.sin(i * 0.032 * timing.speed - phase) > 0
-        ? 0.78
-        : 0.22
-    ctx.lineTo((i * w) / (points - 1), h * (1 - y))
-  }
-  ctx.stroke()
+  const trace = timing.railTrace
+  plot(ctx, power ? '#ffb45a' : '#95eeff', (t) =>
+    power
+      ? 1 - ((still ? timing.voltage : trace[Math.round(t * (trace.length - 1))]) * 0.84 + 0.07)
+      : Math.sin(t * 799 * 0.032 * timing.speed - phase) > 0
+        ? 0.22
+        : 0.78,
+  )
 }
