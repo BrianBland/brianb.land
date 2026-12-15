@@ -5,7 +5,7 @@
 // space (the CPU's 320 units, the DIMM's 400 × 136) keep those coordinates.
 import { random } from './landscape.ts'
 import { chips, chipX, CHIP_W } from './memory.ts'
-import { print, raster, type Paint } from './pixel.ts'
+import { measure, print, raster, type Paint } from './pixel.ts'
 import type { Point } from './signals.ts'
 
 type C = CanvasRenderingContext2D
@@ -220,7 +220,9 @@ function cpu(c: C, b: Box, lead: number) {
   const big = b.w >= 90
   print(c, 'BB-32E', Math.round(X(36)), Math.round(Y(275)) - (big ? 9 : 5), big)
   c.fillStyle = ink.silver
-  print(c, 'RV32E · 01', Math.round(X(37)), Math.round(Y(282)))
+  // The serial, printed live, ends at X(300). Drop the revision if they'd touch.
+  const room = Math.round(X(300)) - Math.round(X(37)) - measure('SN 00000000') - 4
+  print(c, measure('RV32E · 01') <= room ? 'RV32E · 01' : 'RV32E', Math.round(X(37)), Math.round(Y(282)))
   // Bars one or two pixels wide, never touching: a gap after every bar.
   const bars = random(97)
   for (let x = Math.round(X(186)), end = Math.round(X(283)); x < end; ) {
@@ -252,8 +254,9 @@ function dimm(c: C, b: Box) {
     box(c, x, Y(104), x + 1, Y(114), ink.pcbLight)
   }
   c.fillStyle = '#bbf0c7'
-  print(c, 'BL64 / 64 KIB', X(20), Y(17) - 5)
-  print(c, 'A1', X(400) - 4 - 8, Y(17) - 5)
+  const top = Math.max(Y(17) - 5, Y(0) + 2)
+  print(c, 'BL64 / 64 KIB', X(20), top)
+  print(c, 'A1', X(400) - 4 - 8, top)
   for (let i = 0; i < chips.length; i++) {
     for (let j = 0; j < 3; j++) box(c, X(250 + i * 19), Y(7) + j * 2, X(260 + i * 19), Y(7) + j * 2 + 1, ink.silver)
     const x = chipX(i)
@@ -267,8 +270,14 @@ function dimm(c: C, b: Box) {
     }
     plate(c, X(x), Y(28), X(x + CHIP_W), Y(96))
     c.fillStyle = ink.silk
-    print(c, chips[i], X(x + 5), Y(32))
-    dot(c, X(x + CHIP_W) - 3, Y(32), ink.light)
+    // On a small stick the name takes the whole chip, cut short if it must.
+    const left = X(x) + 2,
+      right = X(x + CHIP_W) - 2
+    let name: string = chips[i]
+    while (name.length > 1 && measure(name) > right - left) name = name.slice(0, -1)
+    const spare = right - 4 - X(x + 5) >= measure(name)
+    print(c, name, spare ? X(x + 5) : left, Y(32))
+    if (spare) dot(c, X(x + CHIP_W) - 3, Y(32), ink.light)
   }
 }
 

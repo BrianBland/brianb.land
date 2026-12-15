@@ -117,7 +117,12 @@ export class Board {
     this.h = h
     // Pixel art: a few CSS pixels per art pixel, rounded to whole device
     // pixels so every art pixel comes out the same size.
-    this.art = Math.max(1, Math.round((w < 700 ? 2 : 3) * deviceRatio)) / deviceRatio
+    // Coarser only when the CPU, and so everything else, is big enough to
+    // hold its detail: not on a phone, either way up.
+    const portrait = (this.portrait = w / h < 0.94)
+    const unit = portrait ? Math.min(w * 0.66, h * 0.305, 294) : Math.min(w * 0.233, h * 0.45, 368)
+    const chip = unit * (portrait ? 0.82 : 1.09)
+    this.art = Math.max(1, Math.round((chip < 240 ? 2 : 3) * deviceRatio)) / deviceRatio
     const dpr = (this.dpr = 1 / this.art)
     const style = this.ctx.canvas.style
     style.width = Math.round(w * dpr) * this.art + 'px'
@@ -136,8 +141,6 @@ export class Board {
     const ctx = this.background.getContext('2d')!
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     const rand = random(641)
-    const portrait = (this.portrait = w / h < 0.94)
-    const unit = portrait ? Math.min(w * 0.66, h * 0.305, 294) : Math.min(w * 0.233, h * 0.45, 368)
     const part = (x: number, y: number, a: number, b: number, name: string) => ({
       x: w * x,
       y: h * y,
@@ -575,11 +578,19 @@ export class Board {
     // The register file, lit in the CPU's first block.
     const cpu = this.box(this.parts[0])
     const u = cpu.w / 320
-    const regs = px.grid(cpu.x + 87 * u, cpu.y + 61 * u, cpu.x + 156 * u, cpu.y + 91.4 * u, 16, 8)
+    // Cells as big as the block allows; on a small chip, a pixel each and no gap.
+    const x0 = cpu.x + 87 * u,
+      y0 = cpu.y + 61 * u,
+      x1 = cpu.x + 156 * u,
+      y1 = cpu.y + 91.4 * u
+    const cw = Math.max(1, Math.min(4, Math.floor((x1 - x0) / 16))),
+      ch = Math.max(1, Math.min(4, Math.floor((y1 - y0) / 8)))
+    const ox = Math.round((x0 + x1 - cw * 16) / 2),
+      oy = Math.round((y0 + y1 - ch * 8) / 2)
     for (let i = 0; i < 16; i++)
       for (let j = 0; j < 8; j++) {
         ctx.fillStyle = (m.regs[i] >> j) & 1 ? mint : '#164b49'
-        ctx.fillRect(regs.ox + i * regs.px, regs.oy + j * regs.py, regs.px - 1, regs.py - 1)
+        ctx.fillRect(ox + i * cw, oy + j * ch, cw > 1 ? cw - 1 : 1, ch > 1 ? ch - 1 : 1)
       }
     ctx.fillStyle = '#8a9894'
     // The serial number ends at the silkscreen frame, whatever the size.
