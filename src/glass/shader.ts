@@ -16,7 +16,7 @@ precision highp int;
 uniform sampler2D uFrame, uMembrane, uFaults, uCracks, uBleed;
 uniform vec2 uRes, uFrameSize, uOrigin;
 uniform float uPitch, uTick, uMask, uGain, uScar, uCrackOn, uShardScale;
-uniform float uFront, uRelease, uWave, uReach;
+uniform float uFront, uRelease, uWave, uReach, uCalm;
 uniform int uLayout, uMode, uStuckCount;
 uniform vec4 uStuck[4];
 uniform vec3 uStuckColor[4];
@@ -64,6 +64,17 @@ float fault(float x, float remaining, vec3 key) {
 void main() {
   vec2 p = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);
   vec2 uv = p / uRes;
+
+  // Untouched, uncracked glass: everything below comes to nothing but the
+  // picture through the emitters, so most frames stop here.
+  if (uCalm > 0.5) {
+    vec2 cellF = (p + (0.5 - 128.0 / 255.0) * uShardScale) / uPitch;
+    vec2 cell = floor(cellF);
+    vec3 v = texelFetch(uFrame, ivec2(clamp(cell, vec2(0.0), uFrameSize - 1.0)), 0).rgb;
+    vec3 m = emitters(cellF - cell, 0.75 / uPitch);
+    outColor = vec4(min(v * mix(vec3(1.0), m * uGain, uMask), vec3(1.0)), 1.0);
+    return;
+  }
 
   // Front glass. The slope of the depression refracts the cells beneath it.
   vec2 mem = texture(uMembrane, uv).rg;

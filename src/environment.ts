@@ -215,9 +215,13 @@ export function skyPath(horizon: Uint16Array, s: number) {
   return path
 }
 
-/** Daytime sky, sunrise and sunset glow, and the sun itself, behind the hills. */
+/**
+ * Daytime sky, sunrise and sunset glow, and the sun itself, behind the hills,
+ * each into its own layer: the wash and the sun go over the sky, the glow is
+ * laid on in screen.
+ */
 export function daySky(
-  ctx: CanvasRenderingContext2D,
+  [wash, glow, top]: [CanvasRenderingContext2D, CanvasRenderingContext2D, CanvasRenderingContext2D],
   w: number,
   h: number,
   s: number,
@@ -226,48 +230,43 @@ export function daySky(
   ink: string[],
 ) {
   if (d.light < 0.01 && d.warmth < 0.01) return
-  ctx.save()
-  ctx.clip(sky)
+  for (const ctx of [wash, glow, top]) ctx.clip(sky)
   // A pale wash hides the stars by day. Over the caldera it is an ash haze,
   // dark overhead and glowing red toward the vent.
-  const wash = ctx.createLinearGradient(0, 0, 0, h * 0.75)
-  wash.addColorStop(0, ink[d.smoke ? 3 : 9])
-  wash.addColorStop(1, ink[d.smoke ? 9 : 13])
-  ctx.globalAlpha = d.light * (0.5 - 0.2 * d.rain)
-  ctx.fillStyle = wash
-  ctx.fillRect(0, 0, w, h)
+  const gradient = wash.createLinearGradient(0, 0, 0, h * 0.75)
+  gradient.addColorStop(0, ink[d.smoke ? 3 : 9])
+  gradient.addColorStop(1, ink[d.smoke ? 9 : 13])
+  wash.globalAlpha = d.light * (0.5 - 0.2 * d.rain)
+  wash.fillStyle = gradient
+  wash.fillRect(0, 0, w, h)
   // Golden hour glows along the horizon on the sun's side.
   const sx = w * (0.15 + 0.7 * ((d.hour - 6) / 12))
   const sy = h * (0.62 - 0.5 * Math.max(-0.2, d.sun))
   if (d.warmth > 0.01) {
-    const glow = ctx.createRadialGradient(sx, h * 0.62, 0, sx, h * 0.62, w * 0.7)
-    glow.addColorStop(0, `rgba(255,170,96,${0.55 * d.warmth * (1 - 0.6 * d.rain)})`)
-    glow.addColorStop(0.45, `rgba(255,110,90,${0.2 * d.warmth * (1 - 0.6 * d.rain)})`)
-    glow.addColorStop(1, 'rgba(255,110,90,0)')
-    ctx.globalAlpha = 1
-    ctx.globalCompositeOperation = 'screen'
-    ctx.fillStyle = glow
-    ctx.fillRect(0, 0, w, h)
-    ctx.globalCompositeOperation = 'source-over'
+    const g = glow.createRadialGradient(sx, h * 0.62, 0, sx, h * 0.62, w * 0.7)
+    g.addColorStop(0, `rgba(255,170,96,${0.55 * d.warmth * (1 - 0.6 * d.rain)})`)
+    g.addColorStop(0.45, `rgba(255,110,90,${0.2 * d.warmth * (1 - 0.6 * d.rain)})`)
+    g.addColorStop(1, 'rgba(255,110,90,0)')
+    glow.fillStyle = g
+    glow.fillRect(0, 0, w, h)
   }
   if (d.sun > -0.15 && d.rain < 0.6) {
     const r = Math.max(2, Math.round((Math.min(w, h) * 0.03) / s)) * s
-    const halo = ctx.createRadialGradient(sx, sy, r * 0.5, sx, sy, r * 5)
+    const halo = top.createRadialGradient(sx, sy, r * 0.5, sx, sy, r * 5)
     const tint = d.warmth > 0.3 ? '255,196,140' : '235,255,240'
     halo.addColorStop(0, `rgba(${tint},0.5)`)
     halo.addColorStop(1, `rgba(${tint},0)`)
-    ctx.globalAlpha = 1 - d.rain
-    ctx.fillStyle = halo
-    ctx.fillRect(sx - r * 5, sy - r * 5, r * 10, r * 10)
-    ctx.fillStyle = d.warmth > 0.3 ? 'rgb(255,214,160)' : ink[15]
+    top.globalAlpha = 1 - d.rain
+    top.fillStyle = halo
+    top.fillRect(sx - r * 5, sy - r * 5, r * 10, r * 10)
+    top.fillStyle = d.warmth > 0.3 ? 'rgb(255,214,160)' : ink[15]
     // A pixel disc, one LCD cell at a time.
     const n = r / s
     for (let j = -n; j <= n; j++) {
       const half = Math.round(Math.sqrt(n * n - j * j))
-      ctx.fillRect(Math.round(sx / s - half) * s, Math.round(sy / s + j) * s, (2 * half + 1) * s, s)
+      top.fillRect(Math.round(sx / s - half) * s, Math.round(sy / s + j) * s, (2 * half + 1) * s, s)
     }
   }
-  ctx.restore()
 }
 
 /**

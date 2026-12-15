@@ -53,6 +53,7 @@ export class Compositor {
   private cracksOn = false
   private bleedOn = false
   private membraneLive = false
+  private frameSize = [0, 0]
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas
@@ -164,10 +165,20 @@ export class Compositor {
     if (!gl || !this.textures) return this.fallback(f)
     const u = this.uniforms
     const { width, height } = this.canvas
-    gl.viewport(0, 0, width, height)
-    gl.activeTexture(gl.TEXTURE0)
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, f.frame)
     const m = f.membrane
+    // Calm glass shows nothing but the picture through the emitters, and
+    // the shader takes a short way through.
+    const calm = !m.active && !this.cracksOn && !f.severed && !f.stuck.length && (f.mode === 0 || (f.mode === 1 && !this.bleedOn))
+    gl.viewport(0, 0, width, height)
+    // The picture lives in memory: hand WebGL its bytes, which skips the
+    // conversions an upload straight from a canvas goes through.
+    const { width: fw, height: fh } = f.frame
+    const pixels = f.frame.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, fw, fh).data
+    gl.activeTexture(gl.TEXTURE0)
+    if (fw !== this.frameSize[0] || fh !== this.frameSize[1]) {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, fw, fh, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+      this.frameSize = [fw, fh]
+    } else gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, fw, fh, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
     gl.activeTexture(gl.TEXTURE1)
     if (m.w !== this.membraneSize[0] || m.h !== this.membraneSize[1]) {
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG16F, m.w, m.h, 0, gl.RG, gl.FLOAT, m.texels)
@@ -206,6 +217,7 @@ export class Compositor {
       colors.set(s.color, i * 3)
     })
     gl.uniform1i(u.uStuckCount, Math.min(4, f.stuck.length))
+    gl.uniform1f(u.uCalm, calm ? 1 : 0)
     gl.uniform4fv(u.uStuck, stuck)
     gl.uniform3fv(u.uStuckColor, colors)
     gl.drawArrays(gl.TRIANGLES, 0, 3)

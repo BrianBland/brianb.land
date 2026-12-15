@@ -105,6 +105,13 @@ export const NOTE = 14,
 /** A glyph of the panel font, nine rows of six bits, for drawing elsewhere. */
 export const glyph = (c: string): number[] | undefined => glyphs[c]
 export const canvas = () => document.createElement('canvas')
+/**
+ * A 2D context kept in memory. The panel is small and drawn in many little
+ * strokes; on the GPU each one costs more than its pixels, and every layer
+ * drawn into another would make it wait. In memory the frame goes to the
+ * glass as one small upload.
+ */
+export const memory = (c: HTMLCanvasElement) => c.getContext('2d', { willReadFrequently: true })!
 // Store just the installed glyphs so the sound chip can map a full
 // eight-bar score into the address space below the font.
 export const fontChars = Object.keys(glyphs).sort().join('')
@@ -154,7 +161,7 @@ export class Display {
   /** LCD cells per font pixel. */
   units = 1
   frame = canvas()
-  frameContext = this.frame.getContext('2d')!
+  frameContext = memory(this.frame)
   grid: TextGrid = { x: 0, y: 0, cols: 1, rows: 1, units: 1, indent: [], prompt: { x: 0, y: 0, w: 0, h: 0 }, status: [] }
   /** The link under the pointer, as an index into the link table, or -1. */
   hover = -1
@@ -171,9 +178,22 @@ export class Display {
   day: Daylight | null = null
   rain = new Weather()
   arch = -1
-  /** The sky without stars, and the stars alone, so the sky can turn. */
-  skyLayer = canvas()
-  starLayer = canvas()
+  /**
+   * The base, then the sky and the stars apart, so the sky can turn, put
+   * together pixel by pixel: far cheaper than clipping to the hills, and
+   * redone only as the stars move.
+   */
+  private scene = canvas()
+  private bits: { base: Uint32Array; sky: Uint32Array; stars: Uint32Array } | null = null
+  private spun = -1
+  /** Text drawn once into a layer per frame size, until something in it changes. */
+  private texts = new Map<string, { layer: HTMLCanvasElement; key: string }>()
+  /** Bumped whenever the inks change. */
+  private inks = 0
+  /** The day sky drawn once into layers, until the light changes. */
+  private daylight = [canvas(), canvas(), canvas()]
+  private lit = ''
+  private dark = false
   constructor(machine: Machine) {
     this.machine = machine
     initFont(machine.ram)
@@ -204,6 +224,7 @@ export class Display {
     // The prompt is drawn on the same grid, one or two cells per font pixel,
     // whichever keeps the line a comfortable share of the width.
     this.units = 204 * (pitch / dpr) <= 0.78 * w ? 2 : 1
+    this.texts.clear()
     this.dirty = true
     return { width: w, height: h, dpr, pitch, cols: fw, rows: fh }
   }
@@ -219,10 +240,11 @@ export class Display {
   refresh() {
     const r = this.machine.ram
     const { width: w, height: h } = this.pixels
-    const g = this.pixels.getContext('2d')!
+    const g = memory(this.pixels)
     const data = g.createImageData(w, h)
     this.palette.set(gradeForDay(gradedPalette(r), this.day ?? daylight(r)))
     this.ink = cssColors(this.palette)
+    this.inks++
     for (let i = 0; i < w * h; i++) {
       const src = (r[M.video + i] & 31) * 3
       data.data[i * 4] = this.palette[src]
@@ -232,7 +254,7 @@ export class Display {
     }
     g.putImageData(data, 0, 0)
     this.layers(w, h)
-    const ctx = this.base.getContext('2d')!
+    const ctx = memory(this.base)
     ctx.imageSmoothingEnabled = false
     const { width: bw, height: bh } = this.base
     ctx.clearRect(0, 0, bw, bh)
@@ -244,6 +266,12 @@ export class Display {
     shade.addColorStop(1, '#01070ded')
     ctx.fillStyle = shade
     ctx.fillRect(0, 0, bw, bh)
+    const base = new Uint32Array(ctx.getImageData(0, 0, bw, bh).data.buffer)
+    this.bits = this.bits && this.bits.sky.length === base.length ? { ...this.bits, base } : null
+    this.scene.width = bw
+    this.scene.height = bh
+    this.spun = -1
+    this.lit = ''
     this.dirty = false
     this.revision = this.machine.videoRevision
   }
@@ -251,26 +279,74 @@ export class Display {
   /** Separates the stars from the sky they were drawn on. */
   private layers(w: number, h: number) {
     const { sky, cover } = this.extras
+    this.bits = null
     if (!sky || !cover) return
     const video = this.machine.ram.subarray(M.video, M.icon)
-    for (const layer of [this.skyLayer, this.starLayer]) {
-      layer.width = w
-      layer.height = h
+    const colour = (index: number) => {
+      const a = (index & 31) * 3
+      return 0xff000000 | (this.palette[a + 2] << 16) | (this.palette[a + 1] << 8) | this.palette[a]
     }
-    const base = new ImageData(w, h),
-      stars = new ImageData(w, h)
+    const bits = { base: new Uint32Array(0), sky: new Uint32Array(w * h), stars: new Uint32Array(w * h) }
     for (let i = 0; i < w * h; i++) {
       if (cover[i]) continue
-      const j = i * 4
-      const a = (sky[i] & 31) * 3
-      base.data.set([this.palette[a], this.palette[a + 1], this.palette[a + 2], 255], j)
-      if (video[i] !== sky[i]) {
-        const b = (video[i] & 31) * 3
-        stars.data.set([this.palette[b], this.palette[b + 1], this.palette[b + 2], 255], j)
+      bits.sky[i] = colour(sky[i])
+      if (video[i] !== sky[i]) bits.stars[i] = colour(video[i])
+    }
+    this.bits = bits
+  }
+
+  /** Put the base, the sky and the stars, turned by spin, into the scene. */
+  private compose(spin: number) {
+    this.spun = spin
+    const { width: pw, height: ph } = this.scene
+    const c = memory(this.scene)
+    const bits = this.bits
+    if (!bits || !bits.base.length) {
+      c.clearRect(0, 0, pw, ph)
+      c.drawImage(this.base, 0, 0)
+      return
+    }
+    const image = new ImageData(pw, ph)
+    const out = new Uint32Array(image.data.buffer)
+    out.set(bits.base)
+    for (let x = 0; x < pw; x++) {
+      const from = (((x - spin) % pw) + pw) % pw
+      for (let y = 0, top = Math.min(ph, this.horizon[x] ?? 0); y < top; y++) {
+        const star = bits.stars[y * pw + from]
+        out[y * pw + x] = star >>> 24 ? star : bits.sky[y * pw + x]
       }
     }
-    this.skyLayer.getContext('2d')!.putImageData(base, 0, 0)
-    this.starLayer.getContext('2d')!.putImageData(stars, 0, 0)
+    c.putImageData(image, 0, 0)
+  }
+
+  /**
+   * Daylight over the sky: a wash, a glow laid on in screen, and the sun.
+   * They only move with the clock and the weather, so they're drawn into
+   * layers once and reused until the light changes.
+   */
+  private daySky(ctx: CanvasRenderingContext2D, day: Daylight) {
+    const { width: pw, height: ph } = this.pixels
+    const key = [day.light, day.warmth, day.rain, day.sun, day.hour / 10]
+      .map((n) => n.toFixed(3))
+      .join() + (day.smoke ? 's' : '')
+    if (key !== this.lit) {
+      this.lit = key
+      this.dark = day.light < 0.01 && day.warmth < 0.01
+      const layers = this.daylight.map((c) => {
+        c.width = pw
+        c.height = ph
+        return memory(c)
+      }) as [CanvasRenderingContext2D, CanvasRenderingContext2D, CanvasRenderingContext2D]
+      daySky(layers, pw, ph, 1, day, this.sky, this.ink)
+    }
+    // At night there is no daylight to lay on.
+    if (this.dark) return
+    const [wash, glow, sun] = this.daylight
+    ctx.drawImage(wash, 0, 0)
+    ctx.globalCompositeOperation = 'screen'
+    ctx.drawImage(glow, 0, 0)
+    ctx.globalCompositeOperation = 'source-over'
+    ctx.drawImage(sun, 0, 0)
   }
 
   /** Scene time: it only moves while the CPU runs, so a halt freezes the panel. */
@@ -291,7 +367,7 @@ export class Display {
       this.still.width = pw * k
       this.still.height = ph * k
     }
-    this.draw(this.still.getContext('2d')!, this.time, still, pw * k, ph * k)
+    this.draw(memory(this.still), this.time, still, pw * k, ph * k)
     ctx.save()
     ctx.resetTransform()
     ctx.imageSmoothingEnabled = true
@@ -304,7 +380,7 @@ export class Display {
     const photo = canvas()
     photo.width = this.pixels.width
     photo.height = this.pixels.height
-    this.draw(photo.getContext('2d')!, this.time, false, photo.width, photo.height, true)
+    this.draw(memory(photo), this.time, false, photo.width, photo.height, true)
     this.brush.start(photo.width, photo.height, photo, this.machine.ram[M.seed])
   }
   advance(dt: number, still: boolean) {
@@ -366,25 +442,17 @@ export class Display {
     if (this.dirty || this.revision !== this.machine.videoRevision) this.refresh()
     const r = this.machine.ram,
       ink = this.ink
-    ctx.drawImage(this.base, 0, 0, w, h)
+    // The stars turn with the hour, westward across the sky.
+    const spin = Math.floor((((day.hour / 24) * 2.5) % 1) * this.pixels.width)
+    if (spin !== this.spun) this.compose(spin)
+    ctx.imageSmoothingEnabled = false
+    ctx.drawImage(this.scene, 0, 0, w, h)
     const s = Math.sqrt((w * h) / (this.pixels.width * this.pixels.height))
     const speed = still ? 0 : time
     const dark = 1 - day.light
     ctx.save()
     ctx.scale(w / this.pixels.width, h / this.pixels.height)
-    // The stars turn with the hour, westward across the sky.
-    if (this.skyLayer.width === this.pixels.width && this.extras.cover) {
-      const pw = this.pixels.width
-      ctx.save()
-      ctx.clip(this.sky)
-      ctx.imageSmoothingEnabled = false
-      ctx.drawImage(this.skyLayer, 0, 0)
-      const spin = Math.floor((((day.hour / 24) * 2.5) % 1) * pw)
-      ctx.drawImage(this.starLayer, spin, 0)
-      ctx.drawImage(this.starLayer, spin - pw, 0)
-      ctx.restore()
-    }
-    daySky(ctx, this.pixels.width, this.pixels.height, 1, day, this.sky, ink)
+    this.daySky(ctx, day)
     aurora(ctx, this.pixels.width, this.pixels.height, day, this.sky, ink, speed)
     windows(ctx, this.extras.sites, day, 1, ink, Math.floor(this.pixels.height * 0.79), this.minutes)
     ctx.restore()
@@ -433,7 +501,35 @@ export class Display {
 
     if (photo) return
     if (w === this.frame.width && h === this.frame.height) this.brush.draw(ctx, w, h)
-    this.text(ctx, w, h, s, still)
+    this.cachedText(ctx, w, h, s, still)
+  }
+
+  /**
+   * The text, glow and all, kept in a layer and redrawn only when what it
+   * shows changes: its RAM, the hover, the clock or the light behind it.
+   */
+  private cachedText(ctx: CanvasRenderingContext2D, w: number, h: number, s: number, still: boolean) {
+    const r = this.machine.ram
+    let hash = 2166136261
+    for (let i = M.terminal, end = M.font + fontChars.length * 9; i < end; i++) hash = Math.imul(hash ^ r[i], 16777619)
+    for (let i = M.screen, end = M.screen + SCREEN_SIZE; i < end; i++) hash = Math.imul(hash ^ r[i], 16777619)
+    const light = this.day && this.day.light > 0.05 ? this.day.light.toFixed(3) : 0
+    const key = [hash, r[M.cursor], r[M.timelapse], r[M.auto], this.hover, this.music, this.clock, s, still, this.units, this.inks, light].join()
+    const size = w + 'x' + h
+    let cache = this.texts.get(size)
+    if (!cache) {
+      const layer = canvas()
+      layer.width = w
+      layer.height = h
+      this.texts.set(size, (cache = { layer, key: '' }))
+    }
+    if (cache.key !== key) {
+      cache.key = key
+      const c = memory(cache.layer)
+      c.clearRect(0, 0, w, h)
+      this.text(c, w, h, s, still)
+    }
+    ctx.drawImage(cache.layer, 0, 0)
   }
 
   /**
