@@ -23,6 +23,10 @@ export class Feedback {
       this.previous = -1
     }
   }
+  /** Whether the camera takes a picture on this frame. */
+  due(time: number) {
+    return Math.floor(time * 10) !== this.previous
+  }
   draw(
     target: CanvasRenderingContext2D,
     r: Uint8Array,
@@ -30,6 +34,8 @@ export class Feedback {
     frozen: boolean,
     editing: boolean,
     still: boolean,
+    // What the camera sees: the board, unless a copy in memory is handy.
+    source: HTMLCanvasElement = target.canvas,
   ) {
     const dt = Math.min(100, time * 1000 - this.last)
     this.last = time * 1000
@@ -43,7 +49,7 @@ export class Feedback {
       width / (portrait ? board.height : board.width),
       height / (portrait ? board.width : board.height),
     )
-    if (Math.floor(time * 10) !== this.previous) {
+    if (this.due(time)) {
       this.previous = Math.floor(time * 10)
       const ctx = this.image.getContext('2d', { willReadFrequently: true })!
       if (!frozen) {
@@ -54,7 +60,7 @@ export class Feedback {
         ctx.translate(width / 2, height / 2)
         if (portrait) ctx.rotate(-Math.PI / 2)
         ctx.scale(scale, scale)
-        ctx.drawImage(board, -board.width / 2, -board.height / 2)
+        ctx.drawImage(source, -board.width / 2, -board.height / 2)
         ctx.restore()
       }
       const image = ctx.getImageData(0, 0, width, height),

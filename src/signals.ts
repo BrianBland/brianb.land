@@ -1,5 +1,4 @@
-import type { Part } from './board.ts'
-import { dash, measure, pixel, plot, print } from './pixel.ts'
+import { dash, frame, measure, plot, print, type Paint } from './pixel.ts'
 // Exposed contacts follow the fault order from F.drop through F.modP.
 export const ports = {
   signal: 85,
@@ -13,13 +12,18 @@ export const ports = {
   powerRam: 93,
 } as const
 export type Point = [number, number]
-export type Trace = { path: Path2D; bit: number; points: Point[]; length: number; pixels?: Int16Array }
+/**
+ * A conductor: its route in CSS pixels and its rasterized art pixels, and
+ * which of those pixels are open board rather than under a part.
+ */
+export type Trace = { pixels: Int16Array; bit: number; points: Point[]; length: number; open?: Uint8Array }
+type Box = { x: number; y: number; w: number; h: number }
 
-export function wire(path: Path2D, bit: number, points: Point[]): Trace {
+export function wire(pixels: Int16Array, bit: number, points: Point[]): Trace {
   let length = 0
   for (let i = 1; i < points.length; i++)
     length += Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1])
-  return { path, bit, points, length }
+  return { pixels, bit, points, length }
 }
 
 // Resolve the nearest conductor, even when a finger covers several traces.
@@ -84,65 +88,50 @@ export class Signals {
     this.captionX = this.x
     this.captionY = this.y
   }
-  /** step: CSS pixels per art pixel, when the board is pixel art. */
-  routes(ctx: CanvasRenderingContext2D, traces: Trace[], still: boolean, step = 0) {
-    ctx.save()
-    ctx.lineCap = 'round'
-    ctx.shadowColor = hot
-    ctx.shadowBlur = 8
-    ctx.setLineDash([])
-    ctx.lineWidth = 3
-    ctx.globalAlpha = 0.9
-    ctx.strokeStyle = hot
-    if (this.short >= 0) {
-      const lane = traces.find((t) => t.bit === this.short)
-      if (lane?.pixels && step) plot(ctx, lane.pixels, hot)
-      else if (lane) ctx.stroke(lane.path)
+  /**
+   * Shorts and pulses, on the board's pixels. A glow is a wider, fainter
+   * brush under the line. step: CSS pixels per art pixel.
+   */
+  routes(c: Paint, traces: Trace[], still: boolean, step: number) {
+    c.save()
+    const glow = (pixels: Int16Array, alpha: number, open?: Uint8Array) => {
+      c.globalAlpha = alpha * 0.3
+      plot(c, pixels, hot, 3, open)
+      c.globalAlpha = alpha
+      plot(c, pixels, hot, 1, open)
     }
+    const lane = this.short >= 0 && traces.find((t) => t.bit === this.short)
+    if (lane) glow(lane.pixels, 0.9, lane.open)
     for (const p of this.pulses) {
       const age = (this.clock - p.start) * 2
       if (age < 0) continue
       const trace = traces.find((t) => t.bit === p.bit)
       if (!trace) continue
-      ctx.setLineDash([])
-      ctx.lineWidth = 3
-      ctx.strokeStyle = hot
-      ctx.globalAlpha = (1 - age) * 0.83
-      if (trace.pixels && step) plot(ctx, trace.pixels, hot)
-      else ctx.stroke(trace.path)
+      glow(trace.pixels, (1 - age) * 0.83, trace.open)
       if (still) continue
-      ctx.globalAlpha = Math.sin(age * Math.PI)
+      c.globalAlpha = Math.sin(age * Math.PI)
       const head = (p.reverse ? 1 - age : age) * trace.length
-      if (trace.pixels && step) {
-        ctx.fillStyle = '#fff5cb'
-        dash(ctx, trace.pixels, step, 26, trace.length + 30, 13 - head)
-        continue
-      }
-      ctx.strokeStyle = '#fff5cb'
-      ctx.lineWidth = 4
-      ctx.setLineDash([26, trace.length + 30])
-      ctx.lineDashOffset = 13 - head
-      ctx.stroke(trace.path)
+      c.fillStyle = '#fff5cb'
+      dash(c, trace.pixels, step, 26, trace.length + 30, 13 - head, trace.open)
     }
-    ctx.restore()
+    c.restore()
   }
-  highlight(ctx: CanvasRenderingContext2D, parts: Part[]) {
-    for (const [index, p] of parts.entries()) {
+  /** Parts a touch just reached, lit in heat: boxes in device pixels. */
+  highlight(c: Paint, boxes: Box[]) {
+    c.save()
+    c.fillStyle = hot
+    for (const [index, b] of boxes.entries()) {
       const v = this.lights[index]
       if (!v) continue
-      ctx.save()
-      ctx.translate(p.x, p.y)
-      ctx.shadowColor = hot
-      ctx.shadowBlur = 12
-      ctx.strokeStyle = hot
-      ctx.lineWidth = 2
-      ctx.fillStyle = hot
-      ctx.globalAlpha = v * 0.12
-      ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h)
-      ctx.globalAlpha = v
-      ctx.strokeRect(-p.w / 2, -p.h / 2, p.w, p.h)
-      ctx.restore()
+      c.globalAlpha = v * 0.12
+      c.fillRect(b.x, b.y, b.w, b.h)
+      c.globalAlpha = v * 0.3
+      frame(c, { x: b.x - 2, y: b.y - 2, w: b.w + 4, h: b.h + 4 })
+      c.globalAlpha = v
+      frame(c, { x: b.x - 1, y: b.y - 1, w: b.w + 2, h: b.h + 2 })
+      frame(c, b)
     }
+    c.restore()
   }
   draw(ctx: CanvasRenderingContext2D, still: boolean) {
     // The board draws in CSS pixels on a canvas at device resolution.
@@ -198,23 +187,11 @@ export class Signals {
       ctx.fillRect(-34, -34, 68, 68)
       ctx.restore()
     }
-    if (this.clock < this.captionUntil && !pixel.on) {
-      ctx.save()
-      ctx.globalAlpha = Math.min(1, (this.captionUntil - this.clock) * 3)
-      ctx.font = '500 ' + Math.min(13, w / 30) + 'px "IBM Plex Mono",monospace'
-      ctx.textAlign = 'center'
-      ctx.textBaseline = 'middle'
-      ctx.shadowColor = '#020a10'
-      ctx.shadowBlur = 6
-      ctx.fillStyle = hot
-      ctx.fillText(this.caption, w / 2, h * 0.895, w * 0.88)
-      ctx.restore()
-    }
   }
   /**
-   * On the pixel board the readout is a tag just above the finger, drawn on
-   * the screens' overlay so nothing covers it. W × H: the overlay in font
-   * pixels; toArt: font pixels per CSS pixel; unit: device pixels per font pixel.
+   * The readout: a tag just above the finger, drawn on the screens' overlay
+   * so nothing covers it. W × H: the overlay in font pixels; toArt: font
+   * pixels per CSS pixel; unit: device pixels per font pixel.
    */
   tag(o: CanvasRenderingContext2D, W: number, H: number, toArt: number, unit: number) {
     if (this.clock >= this.captionUntil || !this.caption) return

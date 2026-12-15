@@ -14,12 +14,12 @@ test('a scaled and offset board maps a fingertip directly into backing pixels', 
 })
 test('the closest segment wins when two traces fit under a finger', () => {
   const paths = [
-    wire({} as Path2D, 1, [
+    wire(new Int16Array(0), 1, [
       [0, 0],
       [100, 0],
       [150, 50],
     ]),
-    wire({} as Path2D, 2, [
+    wire(new Int16Array(0), 2, [
       [0, 6],
       [100, 6],
     ]),
@@ -36,7 +36,7 @@ test('a live trace changes a real seed byte and carries the pulse through the co
     signals,
     display: { pixels: { width: 128, height: 72 } },
     traces: [
-      wire({} as Path2D, 3, [
+      wire(new Int16Array(0), 3, [
         [0, 20],
         [80, 20],
       ]),
@@ -94,7 +94,7 @@ test('direct and relayed display shorts write through the same full-board feedba
         name: String(i),
       })),
       traces: [
-        wire({} as Path2D, lane, [
+        wire(new Int16Array(0), lane, [
           [0, 0],
           [100, 0],
         ]),
@@ -175,7 +175,7 @@ test('speaker leads interrupt output while digitizer shorts affect only the samp
     display: { pixels: { width: 128, height: 72 } },
     targets: [],
     traces: [ports.signal, ports.return, ports.x, ports.y, ports.pressure].map((bit, i) =>
-      wire({} as Path2D, bit, [
+      wire(new Int16Array(0), bit, [
         [40 * i, 0],
         [40 * i, 50],
       ]),

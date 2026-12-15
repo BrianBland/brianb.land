@@ -1,8 +1,7 @@
 import { F, Machine, M, hex } from './machine.ts'
 import { random } from './landscape.ts'
-import { component, diaphragm, timingFace } from './components.ts'
 import { canvas, Display } from './display.ts'
-import { chips, chipX, CHIP_W, GRID, TARGET, rows, led } from './memory.ts'
+import { chips, chipX, CHIP_W, GRID, TARGET, rows } from './memory.ts'
 
 import { Timing } from './timing.ts'
 import { Feedback } from './feedback.ts'
@@ -18,6 +17,26 @@ const fonts = ' "IBM Plex Mono",monospace'
 
 export class Board {
   background = canvas()
+  /** The background's pixels, snapped, and the frame drawn over a copy. */
+  base = new Uint32Array(0)
+  frame = new px.Pixels(1, 1)
+  /** The touch targets in art pixels. */
+  boxes: Box[] = []
+  /**
+   * What the camera sees, kept in memory so it never waits on the GPU: the
+   * frame, the shading, and both screens. Screen A lives on the GPU, so the
+   * camera gets a small snapshot of it, taken once a second.
+   */
+  film = canvas()
+  snapshot = canvas()
+  private snapped = -Infinity
+  /** When screen A last redrew, in 15ths of a second. */
+  private tick = -1
+  /** What the overlay last showed: B's picture, and whether a tag was up. */
+  private shown = -1
+  private tagged = false
+  private stale = true
+  private vignette: CanvasGradient | null = null
   monitor = canvas()
   /** Screen A at its own coarse dot pitch, before it goes on the overlay. */
   coarse = canvas()
@@ -43,15 +62,15 @@ export class Board {
   /** CSS size of the board, the space every part and trace is laid out in. */
   w = 1
   h = 1
-  /** Device pixels per CSS pixel, so traces and labels stay sharp. */
+  /** Art pixels per CSS pixel. The canvas holds one pixel per art pixel. */
   dpr = 1
-  /** CSS pixels per art pixel when the board is pixel art, else 0. */
-  art = 0
+  /** CSS pixels per art pixel. */
+  art = 1
   /** Laid out tall: the buffer modules and their previews stand on end. */
   portrait = false
   /**
-   * On the pixel-art board, the two previews are tiny real screens: sharp,
-   * at device resolution, on a canvas laid over the board.
+   * The two previews are tiny real screens: sharp, at device resolution,
+   * on a canvas laid over the board.
    */
   screens: HTMLCanvasElement | null = null
   /** Device pixels per CSS pixel of the screen itself. */
@@ -63,7 +82,7 @@ export class Board {
     this.ctx = ctx
     this.machine = machine
     this.feedback = new Feedback(machine)
-    if (px.pixel.on && ctx.canvas.isConnected) {
+    if (ctx.canvas.isConnected) {
       this.screens = canvas()
       this.screens.id = 'boardScreens'
       this.screens.setAttribute('aria-hidden', 'true')
@@ -93,18 +112,17 @@ export class Board {
     return px.grid(X(x), Y(GRID.y), X(x + 7 * GRID.dx + GRID.w), Y(GRID.y + 7 * GRID.dy + GRID.h), 8, 8)
   }
 
-  layout(w: number, h: number, safeTop = 0, safeBottom = 0, dpr = 1) {
+  layout(w: number, h: number, safeTop = 0, safeBottom = 0, deviceRatio = 1) {
     this.w = w
     this.h = h
     // Pixel art: a few CSS pixels per art pixel, rounded to whole device
     // pixels so every art pixel comes out the same size.
-    this.art = px.pixel.on ? Math.max(1, Math.round((w < 700 ? 2 : 3) * dpr)) / dpr : 0
-    if (this.art) dpr = 1 / this.art
-    this.dpr = dpr
+    this.art = Math.max(1, Math.round((w < 700 ? 2 : 3) * deviceRatio)) / deviceRatio
+    const dpr = (this.dpr = 1 / this.art)
     const style = this.ctx.canvas.style
-    style.width = this.art ? Math.round(w * dpr) * this.art + 'px' : ''
-    style.height = this.art ? Math.round(h * dpr) * this.art + 'px' : ''
-    style.imageRendering = this.art ? 'pixelated' : ''
+    style.width = Math.round(w * dpr) * this.art + 'px'
+    style.height = Math.round(h * dpr) * this.art + 'px'
+    style.imageRendering = 'pixelated'
     if (this.screens) {
       // Whole device pixels per art pixel on the overlay, too.
       const real = (this.screenDpr = Math.max(1, Math.round(this.art * window.devicePixelRatio)) / this.art)
@@ -177,34 +195,18 @@ export class Board {
     this.traces = []
     ctx.fillStyle = '#04131a'
     ctx.fillRect(0, 0, w, h)
+    /** Draws a run of copper and returns its pixels. */
     const line = (points: Point[], color: string, width = 1) => {
-      const path = new Path2D()
-      for (const [x, y] of points) path.lineTo(x, y)
-      if (this.art) {
-        px.plot(ctx, px.rasterIn(ctx, points), color, px.brush(ctx, width))
-        return path
-      }
-      ctx.strokeStyle = color
-      ctx.lineWidth = width
-      ctx.stroke(path)
-      return path
+      const pixels = px.rasterIn(ctx, points)
+      px.plot(ctx, pixels, color, px.brush(ctx, width))
+      return pixels
     }
-    const via = (x: number, y: number, r: number) => {
-      if (this.art) return px.via(ctx, x, y)
-      ctx.beginPath()
-      ctx.arc(x, y, r, 0, Math.PI * 2)
-      ctx.fillStyle = '#001315'
-      ctx.fill()
-      ctx.strokeStyle = '#49786d'
-      ctx.lineWidth = 1.3
-      ctx.stroke()
-    }
+    const via = (x: number, y: number) => px.via(ctx, x, y)
     for (let i = 0; i < (w * h) / 600; i++) {
       const x = Math.floor((rand() * w) / 12) * 12,
         y = Math.floor((rand() * h) / 12) * 12
       ctx.fillStyle = '#23433d'
-      if (this.art) ctx.fillRect(Math.round(x * dpr) / dpr, Math.round(y * dpr) / dpr, 1 / dpr, 1 / dpr)
-      else ctx.fillRect(x, y, 1, 1)
+      ctx.fillRect(Math.round(x * dpr) / dpr, Math.round(y * dpr) / dpr, 1 / dpr, 1 / dpr)
     }
     for (let i = 0; i < (w * h) / 11500; i++) {
       ctx.save()
@@ -225,43 +227,14 @@ export class Board {
           color,
           1.3,
         )
-        if (rand() > 0.48) via(0, t, 1.6)
+        if (rand() > 0.48) via(0, t)
       }
       ctx.restore()
     }
-    if (this.art) {
-      ctx.save()
-      ctx.setTransform(1, 0, 0, 1, 0, 0)
-      scatter(ctx, Math.round(w * dpr), Math.round(h * dpr), 1 / dpr)
-      ctx.restore()
-    }
-    for (let i = 0; i < (this.art ? 0 : (w * h) / 11300); i++) {
-      ctx.save()
-      ctx.translate(Math.floor((rand() * w) / 24) * 24, Math.floor((rand() * h) / 24) * 24)
-      ctx.rotate((Math.floor(rand() * 4) * Math.PI) / 2)
-      if (rand() < 0.36) {
-        ctx.fillStyle = '#0b2728'
-        ctx.fillRect(-4, -4, 42, 36)
-        for (let j = 0; j < 6; j++) {
-          ctx.fillStyle = '#476b5d'
-          ctx.fillRect(3 + j * 5, 0, 2, 27)
-        }
-        ctx.fillStyle = '#051618'
-        ctx.fillRect(0, 4, 34, 19)
-        ctx.fillStyle = '#255249'
-        ctx.fillRect(3, 7, 3, 3)
-      } else {
-        for (let j = 0; j < 1 + rand() * 5; j++) {
-          ctx.fillStyle = '#476355'
-          ctx.fillRect(0, 9 * j, 15, 5)
-          ctx.fillStyle = '#011112'
-          ctx.fillRect(3, 9 * j - 1, 9, 7)
-          ctx.fillStyle = '#203d37'
-          ctx.fillRect(4, 9 * j, 7, 1)
-        }
-      }
-      ctx.restore()
-    }
+    ctx.save()
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    scatter(ctx, Math.round(w * dpr), Math.round(h * dpr), 1 / dpr)
+    ctx.restore()
     const memory = chips.map((_, i) => ({
       x: ram.x + ram.w * ((chipX(i) + CHIP_W / 2) / 400 - 0.5),
       y: ram.y + ram.h * ((TARGET.top + TARGET.h / 2) / 136 - 0.5),
@@ -292,7 +265,7 @@ export class Board {
         ? [[cpu.x + off, cpu.y], [cpu.x + off, cpu.y - unit * 0.61], end]
         : [[cpu.x, cpu.y + off], [cpu.x - unit * 0.65, cpu.y + off], end]
       this.traces.push(wire(line(pts, '#246353', 1.6), 48 + i, pts))
-      via(...end, 2)
+      via(...end)
     }
     for (const [index, p] of [ram, screen].entries()) {
       for (let i = 0; i < 10; i++) {
@@ -339,7 +312,7 @@ export class Board {
             [w + 40, b + d],
           ]
           this.traces.push(wire(line(tail, '#205645', 1.6), 65 + i + index * 10, tail))
-          via(base + Math.abs(d), b + d, 2)
+          via(base + Math.abs(d), b + d)
         }
       }
     }
@@ -358,8 +331,7 @@ export class Board {
     }
     const supplyTrace = (id: number, points: Point[]) => {
       line(points, '#031015', 5)
-      const path = line(points, id < ports.power ? '#2b626b' : '#865635', 2)
-      this.traces.push(wire(path, id, points))
+      this.traces.push(wire(line(points, id < ports.power ? '#2b626b' : '#865635', 2), id, points))
     }
     if (portrait) {
       const left = ram.x - ram.w / 2 - 12
@@ -429,16 +401,13 @@ export class Board {
       line(path, '#051112', 7)
       this.traces.push(wire(line(path, '#b78043', 3), ports.signal + i, path))
       for (const y of [audio.y - audio.h / 2 - 3, speaker.y + diameter / 2 + 3]) {
-        ctx.fillStyle = '#eec584'
-        if (this.art) {
-          const X = Math.round((audio.x + dx) * dpr),
-            Y = Math.round(y * dpr)
-          ctx.save()
-          ctx.setTransform(1, 0, 0, 1, 0, 0)
-          ctx.fillStyle = '#ffe6ac'
-          ctx.fillRect(X - 1, Y - 1, 2, 2)
-          ctx.restore()
-        } else ctx.fillRect(audio.x + dx - 3, y - 3, 6, 6)
+        const X = Math.round((audio.x + dx) * dpr),
+          Y = Math.round(y * dpr)
+        ctx.save()
+        ctx.setTransform(1, 0, 0, 1, 0, 0)
+        ctx.fillStyle = '#ffe6ac'
+        ctx.fillRect(X - 1, Y - 1, 2, 2)
+        ctx.restore()
       }
     }
     // The digitizer ribbon enters from the edge nearest the processor.
@@ -455,60 +424,60 @@ export class Board {
       ]
       line(path, '#031015', 8)
       this.traces.push(wire(line(path, '#56a59b', 2.6), ports.x + i, path))
-      if (this.art) {
-        // A gold test pad on the ribbon, its letter stamped in.
-        const X = Math.round(x * dpr),
-          Y = Math.round(edge * dpr),
-          H = Math.round(padH * dpr)
-        ctx.save()
-        ctx.setTransform(1, 0, 0, 1, 0, 0)
-        const y0 = dir > 0 ? Y : Y - H - 1
-        ctx.fillStyle = '#1b292e'
-        ctx.fillRect(X - 4, y0, 9, H + 1)
-        ctx.fillStyle = '#c79a59'
-        ctx.fillRect(X - 3, y0, 7, H)
-        ctx.fillStyle = '#ffe6ac'
-        ctx.fillRect(X - 2, y0, 5, H)
-        ctx.fillStyle = '#1c1408'
-        px.print(ctx, ['X', 'Y', 'P'][i], X - 1, Math.round(y0 + H / 2 - 2.5))
-        ctx.restore()
-        continue
-      }
-      ctx.save()
-      ctx.translate(x, edge)
-      ctx.fillStyle = '#203736'
-      ctx.fillRect(-10, 0, 20, dir * (padH + 5))
-      ctx.fillStyle = '#c79a59'
-      ctx.fillRect(-8, 0, 16, dir * padH)
-      ctx.fillStyle = '#efcd85'
-      ctx.fillRect(-6, 0, 12, dir * padH)
-      ctx.font = '600 11px' + fonts
-      ctx.textAlign = 'center'
-      ctx.fillStyle = '#20170e'
-      if (this.art) px.text(ctx, ['X', 'Y', 'P'][i], 0, dir * padH * 0.52 + 4)
-      else ctx.fillText(['X', 'Y', 'P'][i], 0, dir * padH * 0.52 + 4)
-      ctx.restore()
-    }
-    if (!this.art) this.shade(ctx, w, h)
-    if (this.art) {
+      // A gold test pad on the ribbon, its letter stamped in.
+      const X = Math.round(x * dpr),
+        Y = Math.round(edge * dpr),
+        H = Math.round(padH * dpr)
       ctx.save()
       ctx.setTransform(1, 0, 0, 1, 0, 0)
-      this.parts.forEach((p, i) => sprite(ctx, i, this.box(p), dpr))
+      const y0 = dir > 0 ? Y : Y - H - 1
+      ctx.fillStyle = '#1b292e'
+      ctx.fillRect(X - 4, y0, 9, H + 1)
+      ctx.fillStyle = '#c79a59'
+      ctx.fillRect(X - 3, y0, 7, H)
+      ctx.fillStyle = '#ffe6ac'
+      ctx.fillRect(X - 2, y0, 5, H)
+      ctx.fillStyle = '#1c1408'
+      px.print(ctx, ['X', 'Y', 'P'][i], X - 1, Math.round(y0 + H / 2 - 2.5))
       ctx.restore()
-    } else this.parts.forEach((p, i) => component(ctx, p, i))
-    if (this.art) {
-      px.snap(ctx)
-      for (const t of this.traces) t.pixels = px.raster(t.points.map(([x, y]) => [x * dpr, y * dpr]))
+    }
+    ctx.save()
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    this.parts.forEach((p, i) => sprite(ctx, i, this.box(p), dpr))
+    for (const index of [2, 3]) {
+      const { x, y, w, h } = this.screen(index)
+      ctx.fillStyle = '#c9d8cd'
+      px.print(ctx, index === 2 ? 'A / $1000' : 'B / $DC00', x, y + h + 1)
+      ctx.fillStyle = index === 2 ? mint : blue
+      ctx.fillRect(x + w - 3, y + h + 3, 3, 1)
+    }
+    ctx.restore()
+    this.base = px.snap(ctx)
+    this.frame = new px.Pixels(this.background.width, this.background.height)
+    this.film.width = this.background.width
+    this.film.height = this.background.height
+    this.snapped = -Infinity
+    this.boxes = this.targets.map((t) => this.box(t))
+    this.vignette = null
+    this.stale = true
+    // Traces run under the parts: only the stretches on open board light up.
+    const under = this.parts.map((p) => this.box(p))
+    for (const t of this.traces) {
+      t.open = new Uint8Array(t.pixels.length / 2)
+      for (let k = 0; k < t.open.length; k++) {
+        const x = t.pixels[2 * k],
+          y = t.pixels[2 * k + 1]
+        t.open[k] = +!under.some((b) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h)
+      }
     }
     this.feedback.previous = -1
   }
 
   /**
-   * The LED under a point given relative to a memory chip's touch target.
-   * On the pixel-art board, the grid the LEDs were actually drawn on.
+   * The LED under a point given relative to a memory chip's touch target,
+   * on the grid the LEDs were actually drawn on.
    */
   led(chip: number, u: number, v: number) {
-    if (!this.art) return led(chip, u, v)
     const t = this.targets[chip === 4 ? 11 : chip + 1],
       k = this.dpr
     const { ox, oy, px: pitchX, py: pitchY } = this.ledGrid(chip)
@@ -522,32 +491,19 @@ export class Board {
     const time = still ? 0 : this.timing.time
     const ctx = this.ctx,
       m = this.machine,
-      r = m.ram
-    ctx.setTransform(1, 0, 0, 1, 0, 0)
-    ctx.drawImage(this.background, 0, 0)
-    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0)
+      r = m.ram,
+      f = this.frame
+    // The frame is drawn in memory, in inks, on a copy of the background.
+    f.data.set(this.base)
     let peak = 0
     for (const sample of this.waveform) peak = Math.max(peak, Math.abs(sample - 128))
     this.excursion = Math.max(this.excursion * 0.76, Math.min(1, peak / 28))
-    ctx.save()
-    ctx.beginPath()
-    ctx.rect(0, 0, this.w, this.h)
-    for (const p of this.parts) ctx.rect(p.x - p.w / 2, p.y - p.h / 2, p.w, p.h)
-    ctx.clip('evenodd')
-    for (const { path, bit, pixels } of this.traces) {
+    for (const { bit, pixels, open } of this.traces) {
       if (bit >= ports.clock) {
         const power = bit >= ports.power
-        ctx.strokeStyle = power ? gold : blue
-        ctx.lineWidth = 2
-        ctx.globalAlpha = power ? this.timing.voltage * 0.85 : 0.82
-        if (this.art && pixels) {
-          ctx.fillStyle = ctx.strokeStyle
-          px.dash(ctx, pixels, this.art, power ? 8 : 3, power ? 21 : 12.5, -time * 105)
-          continue
-        }
-        ctx.setLineDash(power ? [8, 13] : [3, 4, 3, 15])
-        ctx.lineDashOffset = -time * 105
-        ctx.stroke(path)
+        f.fillStyle = power ? gold : blue
+        f.globalAlpha = power ? this.timing.voltage * 0.85 : 0.82
+        px.dash(f, pixels, this.art, power ? 8 : 3, power ? 21 : 12.5, -time * 105, open)
         continue
       }
       if (bit >= ports.signal) {
@@ -555,205 +511,43 @@ export class Board {
         const value = audio
           ? this.levels[bit === ports.signal ? 3 : 5]
           : r[[M.pointerX, M.pointerY, M.pressure][bit - ports.x]]
-        ctx.strokeStyle = audio ? gold : mint
-        ctx.globalAlpha = 0.32 + value / 380
-        ctx.lineWidth = 2.8
-        if (this.art && pixels) {
-          ctx.fillStyle = ctx.strokeStyle
-          px.dash(ctx, pixels, this.art, 4 + value / 30, 16 + value / 30, still ? 0 : -time * (40 + value * 0.5))
-          continue
-        }
-        ctx.setLineDash([4 + value / 30, 12])
-        ctx.lineDashOffset = still ? 0 : -time * (40 + value * 0.5)
-        ctx.stroke(path)
+        f.fillStyle = audio ? gold : mint
+        f.globalAlpha = 0.32 + value / 380
+        px.dash(f, pixels, this.art, 4 + value / 30, 16 + value / 30, still ? 0 : -time * (40 + value * 0.5), open)
         continue
       }
       const bus = bit < 10 ? m.lastRead : r[M.scan]
       const active = bus & (1 << (bit % 8))
       if (bit >= 32) continue
-      ctx.lineWidth = active ? 2.4 : 1.2
-      ctx.globalAlpha = active ? 0.92 : 0.4
-      ctx.strokeStyle = bit < 10 ? mint : bit >= 20 && bit < 26 ? gold : blue
+      f.globalAlpha = active ? 0.92 : 0.4
+      f.fillStyle = bit < 10 ? mint : bit >= 20 && bit < 26 ? gold : blue
       const on = active ? 15 : 5,
         period = on + 56 + ((bit * 7) % 51),
         offset = -(this.signals.stall ? 0 : time) * (80 + (bit % 4) * 23) + bit * 319
-      if (this.art && pixels) {
-        ctx.fillStyle = ctx.strokeStyle
-        px.dash(ctx, pixels, this.art, on, period, offset)
-        continue
-      }
-      ctx.setLineDash([on, period - on])
-      ctx.lineDashOffset = offset
-      ctx.stroke(path)
+      px.dash(f, pixels, this.art, on, period, offset, open)
     }
-    this.signals.routes(ctx, this.traces, still, this.art)
-    ctx.restore()
-    const parts = (late: boolean) => this.parts.forEach((p, index) => {
-      if (this.art && !late) return
-      if (late && index !== 2 && index !== 3) return
-      const { w, h } = p
-      ctx.save()
-      ctx.translate(p.x - w / 2, p.y - h / 2)
-      if (index === 0) {
-        ctx.scale(w / 320, w / 320)
-        if (this.art) px.leds(ctx, 87, 61, 16 * 4.4 - 1.4, 8 * 4 - 1.6, 16, 8, (i, j) => ((m.regs[i] >> j) & 1 ? mint : '#164b49'))
-        else
-          for (let i = 0; i < 16; i++)
-            for (let j = 0; j < 8; j++) {
-              ctx.fillStyle = (m.regs[i] >> j) & 1 ? mint : '#164b49'
-              ctx.fillRect(87 + i * 4.4, 61 + j * 4, 3, 2.4)
-            }
-        ctx.font = '500 10px' + fonts
-        ctx.fillStyle = '#8fa09f'
-        if (this.art) px.text(ctx, 'SN ' + hex(m.cycles >>> 0, 8), 187, 291)
-        else ctx.fillText('SN ' + hex(m.cycles >>> 0, 8), 187, 291)
-        if (this.signals.stall) {
-          ctx.fillStyle = '#2c1014'
-          ctx.fillRect(110, 104, 100, 60)
-          ctx.fillStyle = '#ff9a72'
-          ctx.font = '600 20px' + fonts
-          ctx.textAlign = 'center'
-          ;(this.art ? px.text : (c: CanvasRenderingContext2D, s: string, x: number, y: number) => c.fillText(s, x, y))(ctx, 'HOLD', 160, 131)
-          ctx.font = '500 13px' + fonts
-          ;(this.art ? px.text : (c: CanvasRenderingContext2D, s: string, x: number, y: number) => c.fillText(s, x, y))(ctx, '$' + hex(m.pc, 4), 160, 151)
-        }
-        ctx.fillStyle = m.fault || this.signals.stall ? '#ff695d' : mint
-        ctx.shadowBlur = 9
-        ctx.shadowColor = ctx.fillStyle
-        ctx.fillRect(283, 26, 10, 4)
-      } else if (index === 1) {
-        ctx.scale(w / 400, h / 136)
-        const lit = this.touched && this.touched.until > now ? this.touched : null
-        for (let chip = 0; chip < chips.length; chip++) {
-          const bytes = rows(chip)
-          if (this.art) {
-            const color = (col: number, row: number) => {
-              const touched = lit && lit.chip === chip && lit.row === row && lit.col === col
-              const value = r[bytes[row]]
-              return touched ? mint : bytes[row] === m.lastWrite ? gold : value & (128 >> col) ? '#a9793e' : '#393429'
-            }
-            const x = chipX(chip) + GRID.x
-            px.leds(ctx, x, GRID.y, 7 * GRID.dx + GRID.w, 7 * GRID.dy + GRID.h, 8, 8, color)
-            continue
-          }
-          for (let row = 0; row < 8; row++) {
-            const value = r[bytes[row]]
-            const active = bytes[row] === m.lastWrite
-            for (let col = 0; col < 8; col++) {
-              const touched = lit && lit.chip === chip && lit.row === row && lit.col === col
-              ctx.fillStyle = touched ? mint : active ? gold : value & (128 >> col) ? '#a9793e' : '#393429'
-              ctx.fillRect(chipX(chip) + GRID.x + col * GRID.dx, GRID.y + row * GRID.dy, GRID.w, GRID.h)
-            }
-          }
-        }
-      } else if (index >= 6) {
-        timingFace(ctx, w, h, index === 7, this.timing.voltage, this.timing.speed, time)
-      } else if (index === 5) {
-        diaphragm(ctx, w, still ? 0 : this.excursion)
-      } else if (index === 4) {
-        ctx.fillStyle = r[M.sound] ? gold : '#696c60'
-        ctx.font = '600 ' + Math.max(9, w * 0.225) + 'px' + fonts
-        ctx.textAlign = 'center'
-        if (this.art) px.text(ctx, 'SND', w / 2, h * 0.82)
-        else ctx.fillText('SND', w / 2, h * 0.82)
-        for (let i = 0; i < 9; i++) {
-          const v = 0.025 + (this.levels[i] / 255) * 0.46
-          ctx.fillRect(w * (0.16 + i * 0.078), h * (0.38 - v / 2), w * 0.043, h * v)
-        }
-      } else if (!this.art || late) {
-        const image = index === 2 ? this.monitor : this.mirror
-        if (index === 2) {
-          const [mw, mh] = this.portrait ? [260, 480] : [480, 260]
-          if (this.monitor.width !== mw) {
-            this.monitor.width = mw
-            this.monitor.height = mh
-          }
-          this.display.preview(this.monitor.getContext('2d')!, mw, mh, still)
-        }
-        const inset = Math.max(6, w * 0.044)
-        // The camera scans a tall board sideways into its 128 × 72 buffer.
-        const turned = index === 3 && this.portrait
-        let iw = w - inset * 2,
-          ih = h - inset * 2 - 12
-        ctx.save()
-        ctx.translate(inset + iw / 2, inset + ih / 2)
-        if (turned) {
-          ctx.rotate(Math.PI / 2)
-          ;[iw, ih] = [ih, iw]
-        }
-        ctx.translate(-iw / 2, -ih / 2)
-        ctx.imageSmoothingEnabled = false
-        ctx.drawImage(image, 0, 0, iw, ih)
-        const glitch = index === 2 ? this.signals.lights[5] : this.feedback.strength
-        if (glitch > 0 && !still) {
-          ctx.beginPath()
-          ctx.rect(0, 0, iw, ih)
-          ctx.clip()
-          for (let j = 0; j < 6; j++) {
-            const y = (time * 3.2 + j * 0.17) % 0.87
-            ctx.globalAlpha = glitch
-            ctx.drawImage(
-              image,
-              0,
-              y * image.height,
-              image.width,
-              image.height * 0.09,
-              Math.sin(j * 47 + time * 66) * iw * 0.093 * glitch,
-              y * ih,
-              iw,
-              ih * 0.09,
-            )
-          }
-        }
-        ctx.restore()
-        ctx.font = '500 ' + Math.max(9, Math.min(11, w * 0.065)) + 'px' + fonts
-        ctx.fillStyle = '#c9d8cd'
-        if (this.art) {
-          px.text(ctx, index === 2 ? 'A / $1000' : 'B / $DC00', inset + 2, h - 4)
-          ctx.fillStyle = index === 2 ? mint : blue
-          ctx.fillRect(w - inset - 11, h - 11, 8, 3)
-        } else {
-          ctx.fillStyle = '#01081744'
-          for (let y = inset; y < h - inset - 12; y += 3) ctx.fillRect(inset, y, w - inset * 2, 1)
-          ctx.fillStyle = '#c9d8cd'
-          ctx.fillText(index === 2 ? 'A  /  $1000' : 'B  /  $DC00', inset + 2, h - 6)
-          ctx.fillStyle = index === 2 ? mint : blue
-          ctx.shadowColor = ctx.fillStyle
-          ctx.shadowBlur = 6
-          ctx.fillRect(w - inset - 11, h - 11, 8, 3)
-        }
-      }
-      ctx.restore()
-    })
-    if (this.art) this.pixelParts(now, still, time)
-    else parts(false)
+    f.globalAlpha = 1
+    this.signals.routes(f, this.traces, still, this.art)
+    this.pixelParts(now, still, time)
     const focus = this.targets[this.focus]
     if (focus) {
-      ctx.save()
-      ctx.strokeStyle = ctx.shadowColor = ctx.fillStyle = mint
-      if (this.art) px.frame(ctx, focus.x - focus.w / 2, focus.y - focus.h / 2, focus.w, focus.h)
-      else {
-        ctx.shadowBlur = 10
-        ctx.lineWidth = 1.5
-        ctx.strokeRect(focus.x - focus.w / 2, focus.y - focus.h / 2, focus.w, focus.h)
-      }
-      ctx.restore()
+      f.fillStyle = mint
+      px.frame(f, this.box(focus))
     }
-    this.signals.highlight(ctx, this.targets)
-    // Pixel art: snap everything drawn so far to the inks, then lay the
-    // previews over it in their own colours, before the camera looks.
-    if (this.art) {
-      px.snap(ctx)
-      // Shading after the snap stays smooth; snapped, it bands into contours.
-      this.shade(ctx, this.w, this.h)
-      this.previews(still, time)
-    }
-    this.feedback.draw(ctx, r, now, this.frozen, !!r[M.view], still)
+    this.signals.highlight(f, this.boxes)
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.putImageData(f.image, 0, 0)
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0)
+    // Then, on the canvas, what isn't pixel art: shading, which would band
+    // if it were snapped, and the previews in their own colours.
+    this.shade(ctx, this.w, this.h)
+    this.previews(still, time, now)
+    this.feedback.draw(ctx, r, now, this.frozen, !!r[M.view], still, this.film)
     const a = m.analog
     if (a[F.modX] || a[F.modY] || a[F.modP]) this.inputProbe(r, a)
     this.signals.draw(ctx, still)
     const o = this.screens?.getContext('2d')
-    if (this.art && o && this.screens) {
+    if (o && this.screens) {
       // The tag prints at screen A's dot pitch: half an art pixel.
       const scale = this.art * this.screenDpr,
         unit = Math.max(2, Math.round(scale / 2))
@@ -763,20 +557,21 @@ export class Board {
   }
 
   private shade(ctx: CanvasRenderingContext2D, w: number, h: number) {
-    const shade = ctx.createRadialGradient(w * 0.5, h * 0.5, Math.min(w, h) * 0.17, w * 0.5, h * 0.5, Math.max(w, h) * 0.64)
-    shade.addColorStop(0, '#01101400')
-    shade.addColorStop(1, '#000609d4')
-    ctx.fillStyle = shade
+    if (!this.vignette) {
+      this.vignette = ctx.createRadialGradient(w * 0.5, h * 0.5, Math.min(w, h) * 0.17, w * 0.5, h * 0.5, Math.max(w, h) * 0.64)
+      this.vignette.addColorStop(0, '#01101400')
+      this.vignette.addColorStop(1, '#000609d4')
+    }
+    ctx.fillStyle = this.vignette
     ctx.fillRect(0, 0, w, h)
   }
 
-  /** The moving parts of the pixel-art board, in art pixels. */
+  /** The moving parts of the board, into the frame in art pixels. */
   private pixelParts(now: number, still: boolean, time: number) {
-    const ctx = this.ctx,
+    const ctx = this.frame,
       m = this.machine,
       r = m.ram
     ctx.save()
-    ctx.setTransform(1, 0, 0, 1, 0, 0)
     // The register file, lit in the CPU's first block.
     const cpu = this.box(this.parts[0])
     const u = cpu.w / 320
@@ -884,31 +679,72 @@ export class Board {
    * the camera that feeds buffer B; a sharp one, at the screen's own
    * resolution, goes on the overlay, like a real screen set into the art.
    */
-  private previews(still: boolean, time: number) {
-    const ctx = this.ctx
+  /**
+   * The two display modules. A sharp copy, at the screen's own resolution,
+   * goes on the overlay, like a real screen set into the art, but only when
+   * something on it moved. When the camera is about to look, a small copy
+   * goes into the board itself, so it feeds buffer B.
+   */
+  private previews(still: boolean, time: number, now: number) {
     const o = this.screens?.getContext('2d') ?? null
     if (o && this.screens) {
-      o.setTransform(1, 0, 0, 1, 0, 0)
-      o.clearRect(0, 0, this.screens.width, this.screens.height)
       const board = this.ctx.canvas.style
       if (this.screens.style.transform !== board.transform) this.screens.style.transform = board.transform
       if (this.screens.style.filter !== board.filter) this.screens.style.filter = board.filter
     }
+    // The scene is the dearest thing on the board to draw, and a screen
+    // this small reads as well at 15 frames a second.
+    const [mw, mh] = this.portrait ? [260, 480] : [480, 260]
+    const tick = Math.floor(performance.now() / 66.7)
+    const fresh = this.monitor.width !== mw || tick !== this.tick || still
+    if (fresh) {
+      if (this.monitor.width !== mw || this.monitor.height !== mh) {
+        this.monitor.width = mw
+        this.monitor.height = mh
+      }
+      this.tick = tick
+      this.display.preview(this.monitor.getContext('2d')!, mw, mh, still)
+    }
+    const camera = this.feedback.due(now)
+    if (camera && now - this.snapped >= 1) {
+      this.snapped = now
+      this.snapshot.width = mw >> 2
+      this.snapshot.height = mh >> 2
+      const s = this.snapshot.getContext('2d', { willReadFrequently: true })!
+      s.imageSmoothingQuality = 'high'
+      s.drawImage(this.monitor, 0, 0, mw >> 2, mh >> 2)
+    }
+    const film = camera ? this.film.getContext('2d', { willReadFrequently: true })! : null
+    if (film) {
+      film.putImageData(this.frame.image, 0, 0)
+      film.setTransform(this.dpr, 0, 0, this.dpr, 0, 0)
+      this.shade(film, this.w, this.h)
+      film.setTransform(1, 0, 0, 1, 0, 0)
+    }
+    const tag = this.signals.clock < this.signals.captionUntil
+    const moving = !still && (this.signals.lights[5] > 0 || this.feedback.strength > 0)
+    const dirty = !!o && (fresh || this.stale || moving || tag || this.tagged || this.feedback.previous !== this.shown)
+    this.shown = this.feedback.previous
+    this.tagged = tag
+    this.stale = false
+    if (o && dirty) {
+      o.setTransform(1, 0, 0, 1, 0, 0)
+      o.clearRect(0, 0, o.canvas.width, o.canvas.height)
+    }
     const scale = this.art * this.screenDpr
     for (const index of [2, 3]) {
       const { x, y, w, h } = this.screen(index)
-      const image = index === 2 ? this.monitor : this.mirror
-      if (index === 2) {
-        const [mw, mh] = this.portrait ? [260, 480] : [480, 260]
-        if (this.monitor.width !== mw) {
-          this.monitor.width = mw
-          this.monitor.height = mh
-        }
-        this.display.preview(this.monitor.getContext('2d')!, mw, mh, still)
-      }
       const turned = index === 3 && this.portrait
       const glitch = index === 2 ? this.signals.lights[5] : this.feedback.strength
-      const paint = (c: CanvasRenderingContext2D, X: number, Y: number, W: number, H: number, smooth: boolean) => {
+      const paint = (
+        c: CanvasRenderingContext2D,
+        X: number,
+        Y: number,
+        W: number,
+        H: number,
+        smooth: boolean,
+        image: HTMLCanvasElement = index === 2 ? this.monitor : this.mirror,
+      ) => {
         c.save()
         c.beginPath()
         c.rect(X, Y, W, H)
@@ -933,15 +769,8 @@ export class Board {
           }
         c.restore()
       }
-      ctx.save()
-      ctx.setTransform(1, 0, 0, 1, 0, 0)
-      paint(ctx, x, y, w, h, true)
-      ctx.fillStyle = '#c9d8cd'
-      px.print(ctx, index === 2 ? 'A / $1000' : 'B / $DC00', x, y + h + 1)
-      ctx.fillStyle = index === 2 ? mint : blue
-      ctx.fillRect(x + w - 3, y + h + 3, 3, 1)
-      ctx.restore()
-      if (o) {
+      if (film) paint(film, x, y, w, h, true, index === 2 ? this.snapshot : this.mirror)
+      if (o && dirty) {
         // A sharp screen. A gets a dot pitch of about half an art pixel, so
         // it reads as a little LCD; B is already coarse. Scanlines follow
         // the dot rows.

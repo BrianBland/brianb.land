@@ -5,7 +5,7 @@
 // space (the CPU's 320 units, the DIMM's 400 × 136) keep those coordinates.
 import { random } from './landscape.ts'
 import { chips, chipX, CHIP_W } from './memory.ts'
-import { print, raster } from './pixel.ts'
+import { print, raster, type Paint } from './pixel.ts'
 import type { Point } from './signals.ts'
 
 type C = CanvasRenderingContext2D
@@ -41,7 +41,7 @@ const ink = {
 }
 
 /** Fill between pixel edges, rounding each edge on its own. */
-function box(c: C, x0: number, y0: number, x1: number, y1: number, color: string) {
+function box(c: Paint, x0: number, y0: number, x1: number, y1: number, color: string) {
   const X0 = Math.round(x0),
     Y0 = Math.round(y0)
   const w = Math.round(x1) - X0,
@@ -50,10 +50,10 @@ function box(c: C, x0: number, y0: number, x1: number, y1: number, color: string
   c.fillStyle = color
   c.fillRect(X0, Y0, w, h)
 }
-const dot = (c: C, x: number, y: number, color: string) => box(c, x, y, x + 1, y + 1, color)
+const dot = (c: Paint, x: number, y: number, color: string) => box(c, x, y, x + 1, y + 1, color)
 
 /** A filled circle, centred between pixels when the diameter is even. */
-function disc(c: C, cx: number, cy: number, r: number, color: string) {
+function disc(c: Paint, cx: number, cy: number, r: number, color: string) {
   c.fillStyle = color
   for (let y = Math.floor(cy - r); y <= Math.ceil(cy + r); y++) {
     const dy = y + 0.5 - cy
@@ -338,7 +338,7 @@ function speaker(c: C, b: Box) {
 }
 
 /** The moving dust cap and the ring of the surround, over the cone. */
-export function cap(c: C, b: Box, level: number) {
+export function cap(c: Paint, b: Box, level: number) {
   const cx = b.x + b.w / 2,
     cy = b.y + b.h / 2
   const ring = (b.w * (24 + level * 7)) / 100

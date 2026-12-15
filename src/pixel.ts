@@ -5,8 +5,6 @@
 import { glyph } from './display.ts'
 import type { Point } from './signals.ts'
 
-export const pixel = { on: typeof location === 'undefined' || !new URLSearchParams(location.search).has('vector') }
-
 const inks = [
   // The panel's ramp.
   '04090e', '060e15', '081620', '0a1d27', '0c2530', '0e303a', '103f48', '12505a',
@@ -46,17 +44,114 @@ function table() {
   return lut
 }
 
-/** Snap a canvas, or a part of it, to the inks. */
-export function snap(ctx: CanvasRenderingContext2D, x = 0, y = 0, w = ctx.canvas.width, h = ctx.canvas.height) {
-  if (w <= 0 || h <= 0) return
-  const image = ctx.getImageData(x, y, w, h)
+/** Snap a canvas to the inks, and return its pixels. */
+export function snap(ctx: CanvasRenderingContext2D) {
+  const { width, height } = ctx.canvas
+  const image = ctx.getImageData(0, 0, width, height)
   const data = new Uint32Array(image.data.buffer)
   const t = table()
   for (let i = 0; i < data.length; i++) {
     const c = data[i]
     data[i] = t[((c & 0xf8) << 7) | ((c >> 6) & 0x3e0) | ((c >> 19) & 0x1f)]
   }
-  ctx.putImageData(image, x, y)
+  ctx.putImageData(image, 0, 0)
+  return data
+}
+
+/** What drawing on whole pixels needs, from a canvas or from Pixels. */
+export type Paint = {
+  fillStyle: string | CanvasGradient | CanvasPattern
+  globalAlpha: number
+  shadowBlur: number
+  shadowColor: string
+  fillRect(x: number, y: number, w: number, h: number): void
+  save(): void
+  restore(): void
+  setTransform(a: number, b: number, c: number, d: number, e: number, f: number): void
+}
+
+const colours = new Map<string, number>()
+/** '#rgb', '#rrggbb' or '#rrggbbaa' as 0xAARRGGBB. */
+function parse(colour: string) {
+  let n = colours.get(colour)
+  if (n !== undefined) return n
+  let hex = colour.slice(1)
+  if (hex.length === 3) hex = [...hex].map((c) => c + c).join('')
+  n = (hex.length === 8 ? parseInt(hex.slice(6), 16) : 255) * 0x1000000 + parseInt(hex.slice(0, 6), 16)
+  colours.set(colour, n)
+  return n
+}
+
+/**
+ * A frame of the board in memory, drawn like a canvas in device pixels.
+ * Every fill is blended and snapped to the inks as it lands, so the frame
+ * never has to be read back from the GPU: it goes up in one putImageData.
+ */
+export class Pixels implements Paint {
+  image: ImageData
+  data: Uint32Array
+  globalAlpha = 1
+  shadowBlur = 0
+  shadowColor = ''
+  private style = '#000000'
+  private rgba = 0xff000000
+  private stack: [string, number][] = []
+  readonly width: number
+  readonly height: number
+  constructor(width: number, height: number) {
+    this.width = width
+    this.height = height
+    this.image = new ImageData(width, height)
+    this.data = new Uint32Array(this.image.data.buffer)
+  }
+  get fillStyle() {
+    return this.style
+  }
+  set fillStyle(colour: string | CanvasGradient | CanvasPattern) {
+    if (typeof colour !== 'string' || colour === this.style) return
+    this.style = colour
+    this.rgba = parse(colour)
+  }
+  save() {
+    this.stack.push([this.style, this.globalAlpha])
+  }
+  restore() {
+    const top = this.stack.pop()
+    if (top) [this.fillStyle, this.globalAlpha] = top
+  }
+  setTransform() {}
+  fillRect(x: number, y: number, w: number, h: number) {
+    const W = this.width
+    const x0 = Math.max(0, Math.round(x)),
+      y0 = Math.max(0, Math.round(y)),
+      x1 = Math.min(W, Math.round(x + w)),
+      y1 = Math.min(this.height, Math.round(y + h))
+    const n = this.rgba,
+      a = ((n / 0x1000000) | 0) / 255 * Math.min(1, this.globalAlpha)
+    if (x0 >= x1 || y0 >= y1 || a <= 0) return
+    const d = this.data,
+      t = table(),
+      r = (n >> 16) & 255,
+      g = (n >> 8) & 255,
+      b = n & 255
+    if (a >= 1) {
+      const ink = t[((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3)]
+      for (let y = y0; y < y1; y++) d.fill(ink, y * W + x0, y * W + x1)
+      return
+    }
+    const k = 1 - a,
+      R = r * a + 0.5,
+      G = g * a + 0.5,
+      B = b * a + 0.5
+    for (let y = y0; y < y1; y++)
+      for (let i = y * W + x0, end = y * W + x1; i < end; i++) {
+        const c = d[i]
+        const red = ((c & 255) * k + R) | 0,
+          green = (((c >> 8) & 255) * k + G) | 0,
+          blue = (((c >> 16) & 255) * k + B) | 0
+        d[i] = t[((red >> 3) << 10) | ((green >> 3) << 5) | (blue >> 3)]
+      }
+  }
 }
 
 /** Map a point through the context's transform, to device pixels. */
@@ -137,12 +232,13 @@ export function rasterIn(ctx: CanvasRenderingContext2D, points: Point[]) {
 }
 
 /** Plot rasterized pixels with a square brush, ignoring the transform. */
-export function plot(ctx: CanvasRenderingContext2D, pixels: Int16Array, color: string, brush = 1) {
+export function plot(ctx: Paint, pixels: Int16Array, color: string, brush = 1, open?: Uint8Array) {
   ctx.save()
   ctx.setTransform(1, 0, 0, 1, 0, 0)
   ctx.fillStyle = color
   const o = (brush - 1) >> 1
-  for (let i = 0; i < pixels.length; i += 2) ctx.fillRect(pixels[i] - o, pixels[i + 1] - o, brush, brush)
+  for (let i = 0; i < pixels.length; i += 2)
+    if (!open || open[i >> 1]) ctx.fillRect(pixels[i] - o, pixels[i + 1] - o, brush, brush)
   ctx.restore()
 }
 
@@ -157,18 +253,19 @@ export function brush(ctx: CanvasRenderingContext2D, width: number) {
  * `step`, the length of one pixel, and `offset` like lineDashOffset.
  */
 export function dash(
-  ctx: CanvasRenderingContext2D,
+  ctx: Paint,
   pixels: Int16Array,
   step: number,
   on: number,
   period: number,
   offset: number,
+  open?: Uint8Array,
 ) {
   ctx.save()
   ctx.setTransform(1, 0, 0, 1, 0, 0)
   for (let i = 0, k = 0; i < pixels.length; i += 2, k++) {
     const phase = (((k * step + offset) % period) + period) % period
-    if (phase < on) ctx.fillRect(pixels[i], pixels[i + 1], 1, 1)
+    if (phase < on && (!open || open[k])) ctx.fillRect(pixels[i], pixels[i + 1], 1, 1)
   }
   ctx.restore()
 }
@@ -187,11 +284,12 @@ export function via(ctx: CanvasRenderingContext2D, x: number, y: number) {
 }
 
 /** A rectangle outline on whole device pixels. */
-export function frame(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) {
-  const [X0, Y0] = device(ctx, x, y).map(Math.round)
-  const [X1, Y1] = device(ctx, x + w, y + h).map(Math.round)
+export function frame(ctx: Paint, { x, y, w, h }: { x: number; y: number; w: number; h: number }) {
+  const X0 = x,
+    Y0 = y,
+    X1 = x + w,
+    Y1 = y + h
   ctx.save()
-  ctx.setTransform(1, 0, 0, 1, 0, 0)
   ctx.fillRect(X0, Y0, X1 - X0, 1)
   ctx.fillRect(X0, Y1 - 1, X1 - X0, 1)
   ctx.fillRect(X0, Y0, 1, Y1 - Y0)
@@ -204,33 +302,6 @@ export function grid(X0: number, Y0: number, X1: number, Y1: number, cols: numbe
   const px = Math.max(2, Math.round((X1 - X0) / cols)),
     py = Math.max(2, Math.round((Y1 - Y0) / rows))
   return { ox: Math.round((X0 + X1 - px * cols) / 2), oy: Math.round((Y0 + Y1 - py * rows) / 2), px, py }
-}
-
-/**
- * A grid of LEDs filling a box in the context's coordinates, on whole
- * pixels: pitch rounded from the box, one pixel of gap between lights.
- */
-export function leds(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  cols: number,
-  rows: number,
-  color: (col: number, row: number) => string,
-) {
-  const [X0, Y0] = device(ctx, x, y)
-  const [X1, Y1] = device(ctx, x + w, y + h)
-  const { ox, oy, px, py } = grid(X0, Y0, X1, Y1, cols, rows)
-  ctx.save()
-  ctx.setTransform(1, 0, 0, 1, 0, 0)
-  for (let row = 0; row < rows; row++)
-    for (let col = 0; col < cols; col++) {
-      ctx.fillStyle = color(col, row)
-      ctx.fillRect(ox + col * px, oy + row * py, px - 1, py - 1)
-    }
-  ctx.restore()
 }
 
 // A 3 × 5 font for the board's small print, three bits a row.
@@ -265,26 +336,10 @@ const wide: Record<string, number[]> = {
 }
 
 /**
- * Text on whole pixels. Big print, from about seven device pixels a letter,
- * uses the panel font; smaller print the 3 × 5 font. Follows the context's
- * font size, textAlign, textBaseline and fillStyle, like fillText.
- */
-export function text(ctx: CanvasRenderingContext2D, s: string, x: number, y: number) {
-  const size = parseFloat(/(\d+(?:\.\d+)?)px/.exec(ctx.font)?.[1] ?? '10') * scale(ctx)
-  const big = size >= 6.5
-  const [ch, advance] = big ? [9, 7] : [5, 4]
-  const width = [...s].length * advance - 1
-  let [X, Y] = device(ctx, x, y)
-  X -= ctx.textAlign === 'center' ? width / 2 : ctx.textAlign === 'right' || ctx.textAlign === 'end' ? width : 0
-  Y -= ctx.textBaseline === 'middle' ? ch / 2 : ctx.textBaseline === 'top' ? 0 : ch
-  print(ctx, s, Math.round(X), Math.round(Y), big)
-}
-
-/**
  * Text at a top-left corner in device pixels, in the current fillStyle.
  * unit: device pixels per font pixel.
  */
-export function print(ctx: CanvasRenderingContext2D, s: string, X: number, Y: number, big = false, unit = 1) {
+export function print(ctx: Paint, s: string, X: number, Y: number, big = false, unit = 1) {
   const [cw, ch, advance] = big ? [6, 9, 7] : [3, 5, 4]
   ctx.save()
   ctx.setTransform(1, 0, 0, 1, 0, 0)
