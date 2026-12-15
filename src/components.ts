@@ -1,7 +1,11 @@
 import { random } from './landscape.ts'
 import { chips, chipX, CHIP_W } from './memory.ts'
 import type { Part } from './board.ts'
+import { pixel, text } from './pixel.ts'
 type Surface = CanvasRenderingContext2D
+/** Silkscreen: whole pixels on the pixel-art board, type otherwise. */
+const write = (ctx: Surface, s: string, x: number, y: number) =>
+  pixel.on ? text(ctx, s, x, y) : ctx.fillText(s, x, y)
 const metal = ['#736344', '#ffe6ac', '#a77d49', '#594023', '#ffc568']
 const graphite = ['#475259', '#1b292e', '#121c23', '#0a1015']
 function gradient(ctx: Surface, x: number, y: number, w: number, h: number, stops: string[]) {
@@ -115,10 +119,10 @@ function die(ctx: Surface, w: number) {
   ctx.stroke()
   ctx.fillStyle = '#d3e2dd'
   ctx.font = '600 27px "IBM Plex Mono", monospace'
-  ctx.fillText('BB–32E', 36, 275)
+  write(ctx, 'BB–32E', 36, 275)
   ctx.fillStyle = '#8fa09f'
   ctx.font = '500 10px "IBM Plex Mono",monospace'
-  ctx.fillText('RV32E    •    01', 37, 293)
+  write(ctx, pixel.on ? 'RV32E · 01' : 'RV32E    •    01', 37, 293)
   for (let i = 0; i < 39; i++) {
     ctx.fillStyle = '#8a9894'
     ctx.fillRect(186 + i * 2.5, 255, rng() * 2 + 0.4, 21)
@@ -157,8 +161,8 @@ function dimm(ctx: Surface, w: number, h: number) {
   }
   ctx.font = '600 11px "IBM Plex Mono",monospace'
   ctx.fillStyle = '#c7e5c4'
-  ctx.fillText('BL64  /  64 KiB', 20, 17)
-  ctx.fillText('A1', 365, 17)
+  write(ctx, pixel.on ? 'BL64 / 64 KIB' : 'BL64  /  64 KiB', 20, 17)
+  write(ctx, 'A1', 365, 17)
   for (let i = 0; i < chips.length; i++) {
     const x = chipX(i)
     ctx.fillStyle = '#9c986d'
@@ -166,7 +170,7 @@ function dimm(ctx: Surface, w: number, h: number) {
     plate(ctx, x, 28, CHIP_W, 68, 4, graphite, 2)
     ctx.fillStyle = '#d7e5dd'
     ctx.font = '600 13px "IBM Plex Mono",monospace'
-    ctx.fillText(chips[i], x + 7, 46)
+    write(ctx, chips[i], x + 7, 46)
     ctx.fillStyle = '#555f5e'
     ctx.fillRect(x + 58, 37, 4, 4)
     for (let j = 0; j < 3; j++) {
@@ -302,7 +306,7 @@ export function timingFace(
   ctx.font = '600 ' + Math.max(9, Math.min(14, h * 0.275)) + 'px "IBM Plex Mono",monospace'
   ctx.textAlign = 'center'
   ctx.fillStyle = power && voltage < 0.55 ? '#ff8169' : ink
-  ctx.fillText(power ? 'VREG' : 'XTAL', w * 0.5, h * 0.864)
+  write(ctx, power ? 'VREG' : 'XTAL', w * 0.5, h * 0.864)
   const width = w * 0.66,
     height = h * 0.23
   ctx.translate(w * 0.17, h * 0.22)

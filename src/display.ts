@@ -102,6 +102,8 @@ const glyphs: Record<string, number[]> = {
 }
 export const NOTE = 14,
   DIE = 15
+/** A glyph of the panel font, nine rows of six bits, for drawing elsewhere. */
+export const glyph = (c: string): number[] | undefined => glyphs[c]
 export const canvas = () => document.createElement('canvas')
 // Store just the installed glyphs so the sound chip can map a full
 // eight-bar score into the address space below the font.

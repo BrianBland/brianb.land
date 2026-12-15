@@ -1,4 +1,5 @@
 import type { Part } from './board.ts'
+import { dash, measure, pixel, plot, print } from './pixel.ts'
 // Exposed contacts follow the fault order from F.drop through F.modP.
 export const ports = {
   signal: 85,
@@ -12,7 +13,7 @@ export const ports = {
   powerRam: 93,
 } as const
 export type Point = [number, number]
-export type Trace = { path: Path2D; bit: number; points: Point[]; length: number }
+export type Trace = { path: Path2D; bit: number; points: Point[]; length: number; pixels?: Int16Array }
 
 export function wire(path: Path2D, bit: number, points: Point[]): Trace {
   let length = 0
@@ -54,6 +55,8 @@ export class Signals {
   clock = 0
   caption = ''
   captionUntil = 0
+  captionX = 0
+  captionY = 0
   heat = 0
   x = 0
   y = 0
@@ -78,8 +81,11 @@ export class Signals {
   report(text: string) {
     this.caption = text
     this.captionUntil = this.clock + 2.1
+    this.captionX = this.x
+    this.captionY = this.y
   }
-  routes(ctx: CanvasRenderingContext2D, traces: Trace[], still: boolean) {
+  /** step: CSS pixels per art pixel, when the board is pixel art. */
+  routes(ctx: CanvasRenderingContext2D, traces: Trace[], still: boolean, step = 0) {
     ctx.save()
     ctx.lineCap = 'round'
     ctx.shadowColor = hot
@@ -90,7 +96,8 @@ export class Signals {
     ctx.strokeStyle = hot
     if (this.short >= 0) {
       const lane = traces.find((t) => t.bit === this.short)
-      if (lane) ctx.stroke(lane.path)
+      if (lane?.pixels && step) plot(ctx, lane.pixels, hot)
+      else if (lane) ctx.stroke(lane.path)
     }
     for (const p of this.pulses) {
       const age = (this.clock - p.start) * 2
@@ -101,10 +108,16 @@ export class Signals {
       ctx.lineWidth = 3
       ctx.strokeStyle = hot
       ctx.globalAlpha = (1 - age) * 0.83
-      ctx.stroke(trace.path)
+      if (trace.pixels && step) plot(ctx, trace.pixels, hot)
+      else ctx.stroke(trace.path)
       if (still) continue
       ctx.globalAlpha = Math.sin(age * Math.PI)
       const head = (p.reverse ? 1 - age : age) * trace.length
+      if (trace.pixels && step) {
+        ctx.fillStyle = '#fff5cb'
+        dash(ctx, trace.pixels, step, 26, trace.length + 30, 13 - head)
+        continue
+      }
       ctx.strokeStyle = '#fff5cb'
       ctx.lineWidth = 4
       ctx.setLineDash([26, trace.length + 30])
@@ -185,7 +198,7 @@ export class Signals {
       ctx.fillRect(-34, -34, 68, 68)
       ctx.restore()
     }
-    if (this.clock < this.captionUntil) {
+    if (this.clock < this.captionUntil && !pixel.on) {
       ctx.save()
       ctx.globalAlpha = Math.min(1, (this.captionUntil - this.clock) * 3)
       ctx.font = '500 ' + Math.min(13, w / 30) + 'px "IBM Plex Mono",monospace'
@@ -197,5 +210,33 @@ export class Signals {
       ctx.fillText(this.caption, w / 2, h * 0.895, w * 0.88)
       ctx.restore()
     }
+  }
+  /**
+   * On the pixel board the readout is a tag just above the finger, drawn on
+   * the screens' overlay so nothing covers it. W × H: the overlay in font
+   * pixels; toArt: font pixels per CSS pixel; unit: device pixels per font pixel.
+   */
+  tag(o: CanvasRenderingContext2D, W: number, H: number, toArt: number, unit: number) {
+    if (this.clock >= this.captionUntil || !this.caption) return
+    const s = this.caption
+    const big = measure(s, true) + 12 <= W
+    const bw = measure(s, big) + 6,
+      bh = (big ? 9 : 5) + 6
+    const x = Math.round(Math.max(2, Math.min(W - bw - 2, this.captionX * toArt - bw / 2)))
+    const lift = Math.round(30 * toArt)
+    let y = Math.round(this.captionY * toArt) - lift - bh
+    if (y < 2) y = Math.min(H - bh - 2, Math.round(this.captionY * toArt) + lift)
+    o.save()
+    o.setTransform(1, 0, 0, 1, 0, 0)
+    o.globalAlpha = Math.min(1, (this.captionUntil - this.clock) * 3)
+    o.fillStyle = '#060e15'
+    o.fillRect(x * unit, y * unit, bw * unit, bh * unit)
+    o.fillStyle = hot
+    o.fillRect(x * unit, y * unit, bw * unit, unit)
+    o.fillRect(x * unit, (y + bh - 1) * unit, bw * unit, unit)
+    o.fillRect(x * unit, y * unit, unit, bh * unit)
+    o.fillRect((x + bw - 1) * unit, y * unit, unit, bh * unit)
+    print(o, s, (x + 3) * unit, (y + 3) * unit, big, unit)
+    o.restore()
   }
 }

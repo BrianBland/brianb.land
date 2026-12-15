@@ -78,7 +78,9 @@ export class Feedback {
     if (!this.strength) return
     // Apply the inverse camera transform to feed corrupted RAM back across
     // the entire board. Keep hit testing and the contact reticle undistorted.
+    // The camera works in device pixels: undo the board's CSS transform.
     target.save()
+    target.setTransform(1, 0, 0, 1, 0, 0)
     target.translate(board.width / 2, board.height / 2)
     target.scale(1 / scale, 1 / scale)
     if (portrait) target.rotate(Math.PI / 2)

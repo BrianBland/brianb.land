@@ -19,6 +19,8 @@ export function inputSample(r: Uint8Array, a: Uint8Array, x: number, y: number, 
 
 type CircuitBoard = Pick<Board, 'traces' | 'targets' | 'machine' | 'signals' | 'touched'> & {
   display: { pixels: { width: number; height: number } }
+  /** The LED under a point on a memory chip, as drawn. */
+  led?: Board['led']
 }
 export class Circuit {
   board: CircuitBoard
@@ -123,7 +125,7 @@ export class Circuit {
     // Memory chips: the LED under the finger is the bit that flips.
     const chip = id === 11 ? 4 : id >= 1 && id <= 4 && !(id === 1 && lane >= 0) ? id - 1 : -1
     if (chip >= 0) {
-      const { row, col } = led(chip, u, v)
+      const { row, col } = b.led?.(chip, u, v) ?? led(chip, u, v)
       b.touched = { chip, row, col, until: performance.now() / 1000 + 0.8 }
       return flip(rows(chip)[row], 7 - col, chips[chip])
     }
