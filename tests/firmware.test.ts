@@ -74,7 +74,7 @@ test('link labels are recorded in the link table where they are drawn', () => {
   const m = boot('/projects')
   const lines = screen(m)
   const table = links(m)
-  assert.equal(table[0].entry, resolve('/projects/warpseal'))
+  assert.equal(table[0].entry, resolve('/projects/sidewinder'))
   for (const { row, col, length, entry } of table) {
     const label = lines[row].slice(col, col + length)
     assert.ok(entries[resolve('/projects')].body.includes(`[${label}](${entries[entry].path})`), label)

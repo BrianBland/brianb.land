@@ -128,9 +128,10 @@ export const REPO = 'https://github.com/BrianBland/brianb.land'
 const extras: Record<string, [string, string]> = { wattcade: ['play', '/projects/wattcade/play'] }
 /** The projects page, in order: name and one line. */
 const projects = [
+  ['sidewinder', 'Zero-dependency builder-optimized Base node in Rattle.'],
   ['warpseal', 'Lightning-fast cryptography.'],
-  ['wattcade', 'Smart trainer arcade.'],
   ['mach205', 'Fastest SLH-DSA on Earth.'],
+  ['wattcade', 'Smart trainer arcade.'],
   ['base', 'Lead blockchain engineer.'],
   ['distribution', 'Docker registry. Original author.'],
   ['wtf', 'Watch Token Flows. DeFi browser.'],
@@ -141,10 +142,11 @@ const projects = [
 ]
 /** Where each project's name links. */
 const outside: Record<string, string> = {
+  sidewinder: 'https://github.com/BrianBland/sidewinder',
   warpseal: 'https://github.com/BrianBland/warpseal',
+  mach205: 'https://github.com/BrianBland/mach205',
   wattcade: 'https://github.com/BrianBland/wattcade',
   'brianb.land': REPO,
-  mach205: 'https://github.com/BrianBland/mach205',
   base: 'https://github.com/base/base',
   distribution: 'https://github.com/distribution/distribution',
   wtf: 'https://github.com/BrianBland/wtf',
