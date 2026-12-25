@@ -46,6 +46,8 @@ export class Glass {
   originX = 0.5
   originY = 0.5
   onCrack?: (energy: number) => void
+  /** A resize or a lost context emptied the canvas, and nothing is drawn on it yet. */
+  blank = true
   private crackImage = document.createElement('canvas')
   /** Per-cell damage where a crack has severed the cell. Lasts until repair. */
   private severed = new Uint8Array()
@@ -96,6 +98,7 @@ export class Glass {
       if (before > 1) line.index = Math.floor(((line.index + 0.5) * after) / before)
     }
     const { width, height, dpr, cols, rows } = geometry
+    this.blank = true
     this.compositor.resize(Math.round(width * dpr), Math.round(height * dpr))
     this.membrane.resize(Math.ceil(cols / MEMBRANE_CELL), Math.ceil(rows / MEMBRANE_CELL))
     this.severed = new Uint8Array(cols * rows)
@@ -319,6 +322,7 @@ export class Glass {
   }
 
   draw(frame: HTMLCanvasElement, time: number, still: boolean) {
+    this.blank = false
     const t = this.wave
     const layout = this.machine.ram[M.layout]
     this.compositor.render({
