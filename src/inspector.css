@@ -1,4 +1,3 @@
-main:has(.inspect) header,
 main:has(.inspect) footer {
   display: none;
 }
@@ -51,12 +50,10 @@ section * {
   }
 }
 section button {
-  font: inherit;
   padding: 7px;
   min-height: 36px;
   min-width: 0;
   color: var(--ink);
-  border: 0;
   border-radius: 0;
   box-shadow: inset 0 0 0 2px var(--edge);
   background: var(--well);
@@ -92,12 +89,10 @@ section small {
 .panel-head button,
 #actions button {
   background: transparent;
-  border-color: transparent;
   padding: 7px 15px;
 }
 .panel-head strong {
   color: var(--green);
-  letter-spacing: 0;
   text-transform: uppercase;
 }
 #back {
@@ -126,9 +121,6 @@ section small {
   filter: drop-shadow(0 0 3px #55ffad55);
 }
 #returnScreen::before {
-  --icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2013%209%22%20shape-rendering%3D%22crispEdges%22%3E%3Cpath%20d%3D%22M0%200h13v1h-13zM0%201h1v1h-1zM6%201h1v1h-1zM12%201h1v1h-1zM0%202h1v1h-1zM7%202h1v1h-1zM12%202h1v1h-1zM0%203h1v1h-1zM6%203h1v1h-1zM12%203h1v1h-1zM0%204h1v1h-1zM7%204h2v1h-2zM12%204h1v1h-1zM0%205h1v1h-1zM9%205h1v1h-1zM12%205h1v1h-1zM0%206h13v1h-13zM5%207h3v1h-3zM3%208h7v1h-7z%22%2F%3E%3C%2Fsvg%3E");
-  width: 26px;
-  height: 18px;
   vertical-align: middle;
 }
 #reboot::after {
@@ -167,7 +159,6 @@ section small {
 }
 .row {
   justify-content: space-between;
-  font-size: var(--text);
   color: #70c4a3;
 }
 .row button {
@@ -199,7 +190,6 @@ section small {
 }
 #defaults,
 #cycle {
-  border-color: transparent;
   box-shadow: none;
   background: none;
   color: var(--green);
@@ -221,8 +211,7 @@ section small {
   padding-inline: 4px;
   text-align: right;
 }
-#at:hover,
-#at.selected {
+#at:hover {
   color: var(--green);
 }
 #desc {
@@ -235,8 +224,6 @@ section small {
 .keys,
 .grid,
 .map,
-.letters,
-.typing,
 .registers,
 #swatches {
   display: grid;
@@ -256,16 +243,16 @@ section small {
   padding: 5px 0;
   display: grid;
   gap: 3px;
-  transition: none;
 }
 .bits b {
   font-size: var(--big);
 }
 .bits small {
-  font-size: var(--small);
   color: var(--dim);
 }
-.bits [aria-pressed='true'] {
+.bits [aria-pressed='true'],
+.word [aria-pressed='true'],
+.sequencer button[aria-pressed='true'] {
   color: #060e15;
   background: var(--green);
   box-shadow:
@@ -273,12 +260,12 @@ section small {
     0 0 10px #55ffad55;
   text-shadow: none;
 }
-.bits [aria-pressed='true'] small {
+.bits [aria-pressed='true'] small,
+.sequencer button[aria-pressed='true'] small {
   color: #12505a;
 }
 .cap {
   text-transform: uppercase;
-  letter-spacing: 0;
   color: #53ae96;
   font-size: var(--small);
   margin-bottom: 12px;
@@ -295,12 +282,10 @@ section small {
 }
 #pause {
   color: var(--green);
-  padding-left: 0;
 }
 #reboot {
   margin-left: auto;
   color: #ffb45a;
-  padding-right: 0;
 }
 #status {
   font-size: var(--small);
@@ -309,7 +294,6 @@ section small {
 #swatches button {
   height: 42px;
   min-height: 0;
-  border-color: #ffffff14;
 }
 #swatches button.selected {
   outline: 2px solid white;
@@ -322,7 +306,6 @@ section small {
 #sample {
   width: 32px;
   height: 32px;
-  border-radius: 0;
   border: 2px solid #ffffff22;
 }
 #color {
@@ -335,7 +318,6 @@ section small {
 .channel button {
   min-width: calc(5ch + 20px);
   padding-inline: 10px;
-  font-size: var(--text);
 }
 .channel output {
   min-width: 3ch;
@@ -381,17 +363,13 @@ section small {
 }
 .map {
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  font-size: var(--text);
 }
 .map button {
   display: flex;
   flex-direction: column;
-  align-items: center;
   gap: 1px;
-  line-height: 1.2;
 }
 .map small {
-  font-size: var(--small);
   color: #33968b;
 }
 .map .selected small {
@@ -400,30 +378,19 @@ section small {
 .grid .hot {
   color: #ffb45a;
 }
-.letters {
-  grid-template-columns: repeat(11, 1fr);
-  gap: 3px;
-}
-.typing {
-  grid-template-columns: repeat(9, 1fr);
-}
 .registers button {
   justify-content: space-between;
   padding: 8px 12px;
-  font-size: var(--text);
 }
 .registers b {
   color: var(--green);
-  font-weight: 500;
 }
 #trace button {
   display: block;
   background: none;
-  border: none;
   white-space: pre;
   text-align: left;
   color: #70c4a3;
-  font-size: var(--text);
   width: 100%;
 }
 #trace button:last-child {
@@ -431,17 +398,14 @@ section small {
   background: #12505a;
 }
 @media (max-width: 785px) {
-  section {
-    --text: 11px;
-  }
   #hardware.inspect {
     padding-inline: 8px;
     padding-block: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-bottom));
   }
   section {
+    --text: 11px;
     max-width: 520px;
     padding: 9px 14px;
-    font-size: var(--text);
   }
   .panel-head,
   #actions {
@@ -453,7 +417,6 @@ section small {
   }
   .panel-head button {
     padding: 5px 7px;
-    font-size: var(--small);
   }
   #back,
   #returnScreen {
@@ -476,7 +439,6 @@ section small {
     height: clamp(200px, 42vh, 380px);
   }
   .preview .row {
-    font-size: var(--small);
     margin: 0;
   }
 
@@ -485,17 +447,12 @@ section small {
   }
   .cap {
     margin-bottom: 7px;
-    font-size: var(--small);
   }
   .bits,
   .keys,
   .grid,
-  #swatches,
-  .typing {
+  #swatches {
     gap: 4px;
-  }
-  .bits small {
-    font-size: var(--small);
   }
   .channel {
     min-height: 39px;
@@ -516,9 +473,6 @@ section small {
     padding: 4px 0;
     min-height: 32px;
   }
-  .row {
-    font-size: var(--small);
-  }
   #actions button {
     padding-inline: 6px;
   }
@@ -530,21 +484,14 @@ section small {
   .panel-head button {
     padding: 5px 4px;
   }
-  .bits small {
-    font-size: var(--small);
-  }
 }
 @media (max-width: 355px) {
   .panel-head button,
   .map button {
-    font-size: var(--small);
     padding-inline: 3px;
   }
   .bits {
     gap: 2px;
-  }
-  .registers button {
-    font-size: var(--small);
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -561,19 +508,15 @@ section small {
   display: flex;
   gap: 22px;
   align-items: center;
-  font-size: var(--text);
   color: #53ae96;
   margin: 18px 0 10px;
 }
 .scene-legend span:first-child {
-  color: #53ae96;
   text-transform: uppercase;
-  letter-spacing: 0;
   font-size: var(--small);
   margin-right: auto;
 }
 .scene-legend b {
-  font-weight: 600;
   color: #93dcaf;
 }
 .scene-legend .current,
@@ -610,13 +553,11 @@ section small {
   min-height: 48px;
 }
 .register output {
-  font-size: var(--text);
   color: #ffb45a;
   text-align: right;
 }
 .register .reg-byte {
   color: var(--green);
-  font-size: var(--big);
   min-width: calc(4ch + 20px);
   padding: 8px 10px;
 }
@@ -655,26 +596,15 @@ section small {
     min-height: 39px;
     padding-block: 3px;
   }
-  .register .bits small {
-    font-size: var(--small);
-    letter-spacing: 0;
-  }
   .register .reg-byte {
     min-height: 31px;
     padding: 4px 10px;
-    font-size: var(--text);
   }
   .scene .keys {
     margin-bottom: 8px;
   }
 }
 @media (max-width: 375px) {
-  .scene-legend {
-    font-size: var(--small);
-  }
-  .register .bits small {
-    font-size: var(--small);
-  }
   .register .reg-byte {
     padding-inline: 6px;
   }
@@ -692,7 +622,6 @@ section small {
 }
 #hues b {
   color: #ffb45a;
-  font-weight: 500;
 }
 #hues .live {
   color: var(--green);
@@ -712,7 +641,6 @@ section small {
 #scope {
   display: block;
   position: static;
-  width: 100%;
   height: 80px;
   image-rendering: pixelated;
   background: #04090e;
@@ -745,7 +673,6 @@ section small {
   cursor: pointer;
   min-height: 48px;
   list-style: none;
-  font-size: var(--text);
   color: #bbf0c7;
 }
 .synth summary::-webkit-details-marker {
@@ -795,9 +722,7 @@ section:has(#music) .panel-head {
 }
 .transport {
   color: #ffb45a;
-  font-size: var(--text);
 }
-.transport button,
 .readout button {
   font-size: var(--small);
   padding-inline: 12px;
@@ -811,7 +736,6 @@ section:has(#music) .panel-head {
   text-transform: uppercase;
   color: #53ae96;
   font-size: var(--small);
-  letter-spacing: 0;
   margin: 14px 0 7px;
 }
 .path-label {
@@ -828,11 +752,9 @@ section:has(#music) .panel-head {
   grid-template-columns: repeat(7, minmax(0, 1fr));
 }
 .sequencer button {
-  transition: none;
   position: relative;
   padding: 6px 2px;
   min-height: 40px;
-  font-size: var(--text);
 }
 #loopBar {
   padding-inline: 10px;
@@ -843,7 +765,6 @@ section:has(#music) .panel-head {
   min-height: 55px;
 }
 .seq-grid small {
-  font-size: var(--small);
   color: #33968b;
 }
 .seq-grid .pinned::before {
@@ -854,18 +775,6 @@ section:has(#music) .panel-head {
   background: currentColor;
   width: 4px;
   height: 4px;
-  border-radius: 0;
-}
-.sequencer button[aria-pressed='true'] small {
-  color: #12505a;
-}
-.sequencer button[aria-pressed='true'] {
-  color: #060e15;
-  background: var(--green);
-  box-shadow:
-    inset 0 0 0 2px #e2ffdc,
-    0 0 10px #55ffad55;
-  text-shadow: none;
 }
 .sequencer .playhead::after {
   content: '';
@@ -880,14 +789,11 @@ section:has(#music) .panel-head {
 .note-editor {
   background: #04090e;
   padding: 12px;
-  border: 0;
   box-shadow: inset 0 0 0 2px #103f48;
-  border-radius: 0;
   margin-top: 14px;
 }
 #editPosition {
   color: var(--green);
-  font-size: var(--text);
   margin-bottom: 10px;
 }
 .notes {
@@ -899,7 +805,6 @@ section:has(#music) .panel-head {
 .transpose button {
   flex: 1;
   color: #70c4a3;
-  background: #0a1d27;
 }
 @media (max-width: 620px) {
   .notes {
@@ -918,19 +823,8 @@ section:has(#music) .panel-head {
   .notes {
     gap: 3px;
   }
-  .sequencer button {
-    font-size: var(--text);
-  }
-  .transport,
-  #editPosition,
-  .readout {
-    font-size: var(--text);
-  }
   .note-editor {
     padding: 9px;
-  }
-  .seq-grid b {
-    letter-spacing: 0;
   }
 }
 /* Console: the address line, the link table and the page store. */
@@ -939,12 +833,10 @@ section:has(#music) .panel-head {
   gap: 4px;
   padding: 10px 12px;
   border: 2px solid #103f48;
-  border-radius: 0;
   background: #04090e;
   font-size: var(--big);
   white-space: pre;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 #line {
   color: var(--green);
@@ -974,7 +866,6 @@ section:has(#music) .panel-head {
   min-height: 30px;
   padding: 4px 10px;
   text-align: left;
-  font-size: var(--text);
 }
 .entries button span {
   overflow: hidden;
@@ -990,7 +881,6 @@ section:has(#music) .panel-head {
 }
 .entries .live {
   color: var(--green);
-  border-color: #56dbac;
   background: #12505a;
 }
 #linkTable small:first-child {
@@ -1003,31 +893,13 @@ section:has(#music) .panel-head {
   gap: 4px;
   margin-top: 10px;
 }
-.word[hidden] {
-  display: none;
-}
 .word button {
   min-height: 30px;
   padding: 3px 0;
-  transition: none;
 }
 .word .word-byte {
   font-size: var(--small);
   color: #ffb45a;
-}
-.word [aria-pressed='true'] {
-  color: #060e15;
-  background: var(--green);
-  box-shadow:
-    inset 0 0 0 2px #e2ffdc,
-    0 0 10px #55ffad55;
-  text-shadow: none;
-}
-.word b {
-  font-size: var(--text);
-}
-.bits[hidden] {
-  display: none;
 }
 /* The firmware's C source, following the program counter. */
 #source {
@@ -1037,21 +909,17 @@ section:has(#music) .panel-head {
   font-size: var(--small);
   line-height: 15px;
   color: #33968b;
-  white-space: pre;
   overflow: hidden;
   min-height: calc(11 * 15px);
 }
 #source b {
   display: inline-block;
   width: 100%;
-  font-weight: 500;
   color: var(--green);
   background: #12505a;
 }
 #sourceLabel {
   text-transform: none;
-  letter-spacing: 0;
-  color: inherit;
   text-decoration: underline dotted #53ae96aa;
   text-underline-offset: 3px;
 }
