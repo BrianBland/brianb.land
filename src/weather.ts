@@ -22,25 +22,35 @@ export function weather(
     ny = h / s
   if (world === 1) {
     // Dust travels in bands at different depths, with gusts shearing
-    // individual grains away from the ridgeline.
+    // individual grains away from the ridgeline. A band is a hundred or so
+    // thin columns, blended in memory because a gradient stroke for each
+    // took most of the frame.
+    const [red, green, blue] = ink[8].match(/\d+/g)!.map(Number)
+    const image = ctx.getImageData(0, 0, w, h),
+      d = image.data
+    const reach = ny * 0.057 * s
     for (let layer = 0; layer < 4; layer++) {
       const drift = time * (0.53 + layer * 0.13) + seed
-      const haze = ctx.createLinearGradient(0, -1, 0, 1)
-      haze.addColorStop(0, 'transparent')
-      haze.addColorStop(0.55, ink[8])
-      haze.addColorStop(1, 'transparent')
       for (let x = 0; x < nx; x += 2) {
         const phase = (x / nx) * 7 - drift + layer * 3
         const y = ny * (0.589 + layer * 0.068 + 0.026 * Math.sin(phase) + 0.014 * Math.sin(phase * 2.7))
-        ctx.globalAlpha = 0.085 + 0.064 * Math.sin(phase * 1.2)
-        ctx.save()
-        ctx.translate(x, Math.floor(y))
-        ctx.scale(1, ny * 0.057)
-        ctx.fillStyle = haze
-        ctx.fillRect(0, -1, 2.05, 2)
-        ctx.restore()
+        const strength = 0.085 + 0.064 * Math.sin(phase * 1.2)
+        const right = Math.min(w, (x + 2) * s)
+        for (let j = -Math.round(reach); j + 0.5 < reach; j++) {
+          // Up from clear black to the ink, then back down.
+          const t = (j + 0.5) / reach
+          const fade = t < 0.1 ? (1 + t) / 1.1 : (1 - t) / 0.9
+          const alpha = strength * fade
+          const row = (Math.floor(y) * s + j) * w
+          for (let o = (row + x * s) * 4; o < (row + right) * 4; o += 4) {
+            d[o] += alpha * (fade * red - d[o])
+            d[o + 1] += alpha * (fade * green - d[o + 1])
+            d[o + 2] += alpha * (fade * blue - d[o + 2])
+          }
+        }
       }
     }
+    ctx.putImageData(image, 0, 0)
     for (const [u, v, a, b] of grains) {
       const x = (u + time * (0.07 + a * 0.24)) % 1
       const y = 0.51 + v * 0.37 + 0.029 * Math.sin(x * 12 - time * 1.1 + a * 5)
