@@ -25,12 +25,12 @@ const favicon = new Favicon(machine)
 const display = new Display(machine),
   glass = new Glass(machine, screen)
 const board = new Board(machine, boardEl.getContext('2d')!, display)
-const inspector = new Inspector(machine, display, board)
+const terminal = new Console(machine)
+const inspector = new Inspector(machine, display, board, terminal)
 const motion = matchMedia('(prefers-reduced-motion: reduce)')
 const timing = board.timing
 const synth = new Synth(r, timing, machine.analog)
 const contact = new Interference(inspector)
-const terminal = new Console(machine)
 const clock = new Clock()
 const ambience = new Ambience(r)
 const text = $('text'),
@@ -54,10 +54,6 @@ document.addEventListener('visibilitychange', () => {
 })
 audio.onclick = () => music()
 inspector.onAudition = (address) => synth.audition(address)
-inspector.onEdit = () => {
-  // Panel switches are external controls and remain available after a bad edit.
-  r[M.mode] = 2
-}
 let mode = -1
 $('shuffle').onclick = () => shuffle()
 function ui() {
@@ -88,7 +84,6 @@ function ui() {
       screen.blur()
     }
     if (mode === 2) {
-      contact.idle = 0
       inspector.back()
       screen.blur()
     }
@@ -131,7 +126,7 @@ window.addEventListener('popstate', () => {
 terminal.onDevice = (action, gesture) => {
   if (action === 'shuffle') return shuffle()
   // Audio can only start inside a user gesture, such as pressing Enter.
-  if (action === 'music' && (!synth.playing || !r[M.sound])) {
+  if (action === 'music' && !synth.playing) {
     if (!r[M.sound] || gesture) music()
     return
   }
@@ -334,7 +329,6 @@ function animate(ms: number) {
         // Expose individual instructions while the CPU is under the lens.
         if (++divider === 6) {
           divider = 0
-          machine.waiting = false
           machine.step()
         }
       } else machine.frame()

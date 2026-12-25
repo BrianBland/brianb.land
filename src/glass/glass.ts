@@ -188,7 +188,7 @@ export class Glass {
   // shard beneath it, G = B = 0 a hole through to the board.
   private renderCracks() {
     const { width, height, dpr } = this.geometry
-    if (!this.fractures.length) return this.compositor.cracks(null)
+    if (!this.fractures.length) return
     const canvas = this.crackImage
     canvas.width = Math.round(width * dpr)
     canvas.height = Math.round(height * dpr)
@@ -219,19 +219,18 @@ export class Glass {
           ctx.stroke()
         }
     ctx.globalCompositeOperation = 'source-over'
-    if (this.holes)
-      for (const f of this.fractures)
-        if (f.energy > 0.6) {
-          const rng = random(Math.round(f.x * 9973 + f.y * 7919))
-          ctx.fillStyle = 'rgb(255,0,0)'
-          ctx.beginPath()
-          for (let i = 0; i < 9; i++) {
-            const a = (i / 9) * Math.PI * 2,
-              r = (6 + rng() * 9) * dpr * (0.6 + f.energy)
-            ctx.lineTo(f.x * sx + Math.cos(a) * r, f.y * sy + Math.sin(a) * r)
-          }
-          ctx.fill()
+    for (const f of this.fractures)
+      if (f.energy > 0.6) {
+        const rng = random(Math.round(f.x * 9973 + f.y * 7919))
+        ctx.fillStyle = 'rgb(255,0,0)'
+        ctx.beginPath()
+        for (let i = 0; i < 9; i++) {
+          const a = (i / 9) * Math.PI * 2,
+            r = (6 + rng() * 9) * dpr * (0.6 + f.energy)
+          ctx.lineTo(f.x * sx + Math.cos(a) * r, f.y * sy + Math.sin(a) * r)
         }
+        ctx.fill()
+      }
     this.compositor.cracks(canvas)
   }
 
@@ -270,8 +269,6 @@ export class Glass {
     this.fractures = []
     this.stuck = []
     this.severed.fill(0)
-    this.compositor.bleed(null)
-    this.renderCracks()
   }
 
   update(dt: number, time: number, still: boolean) {
@@ -316,7 +313,6 @@ export class Glass {
       this.wave = clamp(this.wave - dt / (still ? 0.3 : 1.65))
       if (!this.wave) {
         this.mode = r[M.mode] = 0
-        this.strength = 0
       }
     }
     r[M.sweep] = this.wave * 255

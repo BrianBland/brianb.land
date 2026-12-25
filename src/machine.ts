@@ -211,7 +211,6 @@ export const colors = [
 ]
 export const rotations = [0, 149, 82, 136]
 export const worlds = ['Alpine', 'Dunes', 'Harbor', 'Caldera']
-export { recipes }
 export const regions = [
   [M.code, 'Reset'],
   [M.variables, 'Variables'],
@@ -256,7 +255,6 @@ export const regions = [
 export class Machine extends Core {
   /** The physical faults, indexed by F. */
   analog = new Uint8Array(9)
-  frames = 0
   videoRevision = 0
   /** Bumped by any write to the favicon. */
   iconRevision = 0
@@ -276,7 +274,8 @@ export class Machine extends Core {
     r[M.sound] = 1
     r[M.rate] = 128
     r[M.rail] = 255
-    this.resetMusic()
+    this.resetChip()
+    this.resetSpeaker()
     r[M.sky] = 0x88
     r[M.height] = r[M.width] = 64
     r[M.speed] = 6
@@ -293,10 +292,6 @@ export class Machine extends Core {
     this.bus.setUint32(M.entropy, 0x9e3779b9, true)
     this.resetColors()
   }
-  resetMusic() {
-    this.resetChip()
-    this.resetSpeaker()
-  }
   resetChip() {
     const r = this.ram
     r[M.mixGate] = 255
@@ -310,19 +305,6 @@ export class Machine extends Core {
   resetSpeaker() {
     this.ram.set([96, 128], M.level)
     this.analog.fill(0, F.drop, F.damp + 1)
-  }
-  reroll(rng = Math.random) {
-    this.setScene(((this.ram[M.world] & 3) + 1 + Math.floor(rng() * 3)) % 4, Math.floor(rng() * 256))
-    this.write(M.height, 57 + Math.floor(rng() * 15))
-    this.write(M.width, 53 + Math.floor(rng() * 24))
-  }
-  setScene(world: number, seed: number) {
-    this.write(M.seed, seed)
-    this.write(M.height, 64)
-    this.write(M.width, 64)
-    this.write(M.sky, 0x88)
-    this.write(M.world, recipes[world & 3])
-    architecture[world & 3].forEach((v, i) => this.write(M.roof + i, v))
   }
   resetColors() {
     this.ram.set(rotations, M.hue)
@@ -348,7 +330,7 @@ export class Machine extends Core {
     )
       this.consoleRevision++
     super.write(addr, value)
-    if (addr >= M.mirror && addr < this.ram.length) this.onMirrorWrite?.(addr - M.mirror, value)
+    if (addr >= M.mirror) this.onMirrorWrite?.(addr - M.mirror, value)
     if (
       (addr >= M.palette && addr < PALETTE_END) ||
       (addr >= M.video && addr < M.icon) ||
@@ -359,7 +341,6 @@ export class Machine extends Core {
   }
   blank() {
     super.blank()
-    this.frames++
     const r = this.ram
     for (let j = 0; j < 5; j++) {
       const index = M.faults + (r[M.row] % ROWS) * COLS
@@ -406,23 +387,18 @@ export class Machine extends Core {
       // SND: its score; its controls and voice follow below.
       [M.harmony, M.pitch - M.harmony, 1.5, 0xff],
     ]
-    parts.forEach(([start, size, rate, mask], k) => {
-      if (size <= 0) return
-      this.fade[k] = Math.min(this.fade[k] + depth * dt * rate, 200)
-      const bits = [0, 1, 2, 3, 4, 5, 6, 7].filter((b) => mask & (1 << b))
-      for (; this.fade[k] >= 1; this.fade[k]--) {
-        const at = start + Math.floor(rng() * size)
-        this.write(at, r[at] ^ (1 << bits[Math.floor(rng() * bits.length)]))
-      }
-    })
-    for (const [k, list, rate] of [[7, Machine.sndControls, 1.5], [8, Machine.sndVoice, 0.5]] as const) {
-      this.fade[k] = Math.min(this.fade[k] + depth * dt * rate, 200)
-      for (; this.fade[k] >= 1; this.fade[k]--) {
-        const [at, mask] = list[Math.floor(rng() * list.length)]
+    const lose = (k: number, rate: number, pick: () => [number, number]) => {
+      for (this.fade[k] += depth * dt * rate; this.fade[k] >= 1; this.fade[k]--) {
+        const [at, mask] = pick()
         const bits = [0, 1, 2, 3, 4, 5, 6, 7].filter((b) => mask & (1 << b))
         this.write(at, r[at] ^ (1 << bits[Math.floor(rng() * bits.length)]))
       }
     }
+    parts.forEach(([start, size, rate, mask], k) => {
+      if (size > 0) lose(k, rate, () => [start + Math.floor(rng() * size), mask])
+    })
+    lose(7, 1.5, () => Machine.sndControls[Math.floor(rng() * Machine.sndControls.length)])
+    lose(8, 0.5, () => Machine.sndVoice[Math.floor(rng() * Machine.sndVoice.length)])
   }
   scar(x: number, y: number, amount: number) {
     const col = Math.min(COLS - 1, Math.floor(Math.max(0, x) * COLS))
@@ -431,10 +407,9 @@ export class Machine extends Core {
   }
 }
 
-const decoder = new TextDecoder()
 /** A NUL-terminated string from RAM. */
 export function cString(r: Uint8Array, at: number, max = 64) {
-  let end = at
-  while (end < at + max && r[end]) end++
-  return decoder.decode(r.subarray(at, end))
+  let s = ''
+  for (let i = at; i < at + max && r[i]; i++) s += String.fromCharCode(r[i])
+  return s
 }

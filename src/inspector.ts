@@ -1,9 +1,10 @@
-import { F, hex, M, Machine, PROBE, REGS, regions, worlds, REQUEST_MAX } from './machine.ts'
-import { regNames } from './core.ts'
+import { cString, F, hex, M, Machine, REGS, regions, worlds } from './machine.ts'
+import { regNames, ROM, ROM_SIZE } from './core.ts'
 import { cssColors } from './palette.ts'
-import { Sequencer } from './sequencer.ts'
+import { Sequencer, text } from './sequencer.ts'
 import { Display, fontChars } from './display.ts'
 import { Board } from './board.ts'
+import { Console } from './console.ts'
 import {
   flagLabels,
   addresses,
@@ -16,8 +17,8 @@ import {
   type Bank,
 } from './scene.ts'
 import { entries, REPO } from './content/pages.ts'
+import { esc } from './content/html.ts'
 import { STORE, ENTRY_SIZE } from './content/store.ts'
-import { ROM, ROM_SIZE } from './core.ts'
 import { sourceLine, functionAt } from './source.ts'
 import firmware from '../firmware/main.c?raw'
 import './inspector.css'
@@ -28,9 +29,6 @@ const list = (n: number, fn: (i: number) => string) =>
 const button = (type: string, n: number | string, name: string) =>
   `<button data-${type}="${n}">${name}</button>`
 const group = (label: string, items: string) => `<div><div class="cap">${label}</div>${items}</div>`
-const text = (el: HTMLElement, s: string) => {
-  if (el.textContent !== s) el.textContent = s
-}
 const editors = [4, 0, 1, 2, 3, 3, 3, 5, 6, 7, 8, 9]
 const sourceLines = firmware.split('\n')
 /** Console registers, as the firmware sees them. */
@@ -47,12 +45,6 @@ const consoleRegisters: [string, number][] = [
   ['Output', M.out],
 ]
 const kindMark = { page: '', external: '↗', device: '⚙' } as const
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
-const cString = (r: Uint8Array, at: number, max = 64) => {
-  let s = ''
-  for (let i = 0; i < max && r[at + i]; i++) s += String.fromCharCode(r[at + i])
-  return s
-}
 const channels = ['Red', 'Green', 'Blue']
 const deviceNames = [
   'Clock',
@@ -80,13 +72,6 @@ const fields: Record<number, string> = {
   [M.loop]: 'Repeat bar',
   [M.beat]: 'Step',
   [M.bar]: 'Bar',
-  [PROBE + F.clockFault]: 'Clock fault',
-  [PROBE + F.powerFault]: 'Voltage sag',
-  [PROBE + F.drop]: 'Signal loss',
-  [PROBE + F.damp]: 'Speaker damping',
-  [PROBE + F.modX]: 'X input fault',
-  [PROBE + F.modY]: 'Y input fault',
-  [PROBE + F.modP]: 'Pressure fault',
 }
 const regionOf = (a: number) => regions.filter(([addr]) => addr <= a).at(-1)!
 const colorBase = (a: number) => a - ((a - M.palette) % 3)
@@ -95,19 +80,16 @@ const isColor = (a: number) => a >= M.palette && a < M.palette + 96
 const isReg = (a: number) => a >= REGS && a < REGS + 68
 const PC_ADDR = REGS + 64
 const isFlash = (a: number) => a >= ROM && a < ROM + ROM_SIZE
-/** Step through the window an address belongs to: registers, probe, flash or RAM. */
+/** Step through the window an address belongs to: registers, flash or RAM. */
 const wrap = (a: number, delta: number) =>
   isReg(a)
     ? REGS + ((a - REGS + delta + 68 * 8) % 68)
-    : a >= PROBE
-      ? PROBE + ((a - PROBE + delta + 9 * 8) % 9)
-      : isFlash(a)
-        ? ROM + ((a - ROM + delta) & (ROM_SIZE - 1))
-        : (a + delta) & 65535
+    : isFlash(a)
+      ? ROM + ((a - ROM + delta) & (ROM_SIZE - 1))
+      : (a + delta) & 65535
 function describe(m: Machine, a: number) {
   if (isReg(a)) return (a < PC_ADDR ? regNames[(a - REGS) >> 2] : 'pc') + ' · byte ' + (a % 4)
   if (fields[a]) return fields[a]
-  if (a >= PROBE) return 'Probe'
   if (isFlash(a)) return m.decode(a & ~3)
   const [start, name] = regionOf(a),
     b = m.ram[a]
@@ -140,6 +122,7 @@ export class Inspector {
   machine: Machine
   display: Display
   board: Board
+  console: Console
   root = $('hardware')
   view = -1
   tab = 0
@@ -156,12 +139,12 @@ export class Inspector {
     if (this.tab === 9) return 'time'
     return this.tab === 0 ? 'scene' : this.tab === 5 ? 'synth' : this.tab === 6 ? 'speaker' : undefined
   }
-  onEdit = () => {}
   onAudition?: (address: number) => void
-  constructor(machine: Machine, display: Display, board: Board) {
+  constructor(machine: Machine, display: Display, board: Board, console: Console) {
     this.machine = machine
     this.display = display
     this.board = board
+    this.console = console
     this.root.addEventListener('click', (e) => {
       const target = e.target as HTMLElement
       const group = target.closest('summary')?.closest('details')
@@ -211,9 +194,9 @@ export class Inspector {
         this.select((this.addr & ~3) + 3 - (n >> 3))
         this.edit(machine.peek(this.addr) ^ (128 >> (n & 7)))
       }
-      if (d.open !== undefined) this.navigate(entries[+d.open].path)
+      if (d.open !== undefined) this.console.request(entries[+d.open].path)
       if (d.key !== undefined) this.key(d.key)
-      if (d.channel !== undefined) this.select(this.selectedColor() + Number(d.channel))
+      if (d.channel !== undefined) this.select(this.color + Number(d.channel))
       switch (el.id) {
         case 'at':
         case 'byte': {
@@ -229,11 +212,9 @@ export class Inspector {
           break
         case 'defaults':
           machine.resetColors()
-          this.onEdit()
           break
         case 'cycle':
           r[M.hold] = +!r[M.hold]
-          this.onEdit()
           break
         case 'music':
           $('audio').click()
@@ -247,9 +228,7 @@ export class Inspector {
           break
         case 'step':
           this.paused = true
-          machine.waiting = false
           machine.step()
-          this.display.dirty = true
           break
         case 'reboot':
           location.reload()
@@ -263,7 +242,7 @@ export class Inspector {
     this.root.addEventListener('input', (e) => {
       const input = e.target as HTMLInputElement
       if (input.dataset.slider !== undefined) {
-        this.select(this.selectedColor() + Number(input.dataset.slider))
+        this.select(this.color + Number(input.dataset.slider))
         this.edit(+input.value)
         this.update()
       }
@@ -284,7 +263,7 @@ export class Inspector {
         e.key.length === 1 && /^[ -~]$/.test(e.key)
           ? e.key.charCodeAt(0)
           : ({ Backspace: 8, Enter: 13 } as Record<string, number>)[e.key]
-      if (this.tab === 2 && !this.pad && typed) this.type(typed)
+      if (this.tab === 2 && !this.pad && typed) this.console.key(typed)
       else if (/^[A-Fa-f0-9]$/.test(e.key)) this.key(e.key.toUpperCase())
       else if (e.key === 'Backspace') this.buffer = this.buffer.slice(0, -1)
       else if (e.key.startsWith('Arrow')) {
@@ -324,20 +303,6 @@ export class Inspector {
       else this.edit(value)
     }
   }
-  /** Hand the firmware a path, as the browser does for a link. */
-  navigate(path: string) {
-    const r = this.machine.ram
-    r.fill(0, M.request, M.request + 64)
-    for (let i = 0; i < path.length && i < REQUEST_MAX; i++) r[M.request + i] = path.charCodeAt(i)
-    r[M.events] |= 2
-  }
-  /** A key into the console's key ring. */
-  type(code: number) {
-    const r = this.machine.ram
-    if (((r[M.keyWrite] - r[M.keyRead]) & 255) >= 16) return
-    r[M.keys + (r[M.keyWrite] & 15)] = code
-    r[M.keyWrite]++
-  }
   edit(value: number) {
     this.buffer = ''
     this.pad = null
@@ -350,10 +315,6 @@ export class Inspector {
     )
       m.ram[M.auto] = 0
     m.poke(this.addr, value)
-    this.onEdit()
-  }
-  selectedColor() {
-    return this.color
   }
   back() {
     this.root.classList.remove('inspect')
@@ -621,7 +582,7 @@ export class Inspector {
     }
     if (this.tab !== 4) this.showPreview()
     if (this.tab === 1) {
-      const idx = this.selectedColor(),
+      const idx = this.color,
         ink = cssColors(r.subarray(M.palette, M.palette + 96))
       each('#swatches button', (el, i) => {
         el.style.background = ink[i]

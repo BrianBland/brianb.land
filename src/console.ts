@@ -57,7 +57,6 @@ export class Console {
   /**
    * Runs the CPU until it has taken the pending input, so a link that opens
    * a new tab does so inside the user's gesture where popups are allowed.
-   * Returns false if the machine is not running.
    */
   pump(running: boolean) {
     const r = this.machine.ram

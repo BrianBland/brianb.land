@@ -17,14 +17,12 @@ const curtain = { layer: null as HTMLCanvasElement | null, key: '', top: 0 }
 const buffer = { light: new Float32Array(0) }
 function curtains(ctx: CanvasRenderingContext2D, w: number, h: number, pitch: number, time: number, ink: string[], dark: number) {
   if (dark <= 0) return
-  const W = Math.round(w),
-    H = Math.round(h)
   const step = Math.floor(time * 10)
-  const key = [W, H, pitch, step, dark.toFixed(2), ink[7], ink[10], ink[20]].join()
+  const key = [w, h, pitch, step, dark.toFixed(2), ink[7], ink[10], ink[20]].join()
   if (key !== curtain.key || !curtain.layer) {
     curtain.key = key
     curtain.layer ??= document.createElement('canvas')
-    curtain.top = draw(curtain.layer, W, H, w, h, pitch, step / 10, ink, dark)
+    curtain.top = draw(curtain.layer, w, h, pitch, step / 10, ink, dark)
   }
   const layer = curtain.layer
   if (!layer.height) return
@@ -35,11 +33,11 @@ function curtains(ctx: CanvasRenderingContext2D, w: number, h: number, pitch: nu
 }
 
 /** The curtains into a layer covering only the rows they reach; returns its top. */
-function draw(layer: HTMLCanvasElement, W: number, H: number, w: number, h: number, pitch: number, time: number, ink: string[], dark: number) {
+function draw(layer: HTMLCanvasElement, w: number, h: number, pitch: number, time: number, ink: string[], dark: number) {
   // Lay the columns out first, so only the rows they reach are touched.
   const t = time * 0.17
   const columns: [number, number, number, number][] = []
-  let y0 = H,
+  let y0 = h,
     y1 = 0
   for (let j = 0; j < 2; j++) {
     for (let i = 0; i < w / pitch; i++) {
@@ -50,21 +48,20 @@ function draw(layer: HTMLCanvasElement, W: number, H: number, w: number, h: numb
       const bottom = h * (0.497 + j * 0.037 + f * 0.059 + 0.013 * Math.cos(x * 2 + t))
       const len = h * (0.23 + 0.054 * Math.sin(x * 2 + t) + 0.025 * ray[i % 2048])
       const alpha = dark * (j ? 0.31 : 0.44) * fade * ray[i % 2048] * (0.78 + 0.22 * Math.sin(x * 4 + t))
-      if (alpha <= 0) continue
       const foot = Math.round(bottom / pitch) * pitch
       columns.push([i, foot, len, alpha])
       y0 = Math.min(y0, Math.max(0, Math.ceil(foot - len - 0.5)))
-      y1 = Math.max(y1, Math.min(H, foot))
+      y1 = Math.max(y1, Math.min(h, foot))
     }
   }
   if (y0 >= y1) {
     layer.height = 0
     return 0
   }
-  layer.width = W
+  layer.width = w
   layer.height = y1 - y0
   // Light accumulates like screen does: each ribbon brightens what's left.
-  const size = W * (y1 - y0)
+  const size = w * (y1 - y0)
   if (buffer.light.length < size * 3) buffer.light = new Float32Array(size * 3)
   const light = buffer.light.subarray(0, size * 3).fill(0)
   // The ribbon's colour from foot (0) to tip (1), premultiplied, in 64 steps.
@@ -88,20 +85,20 @@ function draw(layer: HTMLCanvasElement, W: number, H: number, w: number, h: numb
   for (const [i, foot, len, alpha] of columns) {
     const head = foot - len
     const x0 = Math.max(0, Math.round(i * pitch)),
-      x1 = Math.min(W, Math.round((i + 1) * pitch))
+      x1 = Math.min(w, Math.round((i + 1) * pitch))
     for (let y = Math.max(y0, Math.ceil(head - 0.5)); y < Math.min(y1, foot); y++) {
       const k = Math.min(64, Math.max(0, Math.round(((y + 0.5 - head) / len) * 64))) * 3
       const r = ramp[k] * alpha,
         g = ramp[k + 1] * alpha,
         b = ramp[k + 2] * alpha
-      for (let o = ((y - y0) * W + x0) * 3, end = ((y - y0) * W + x1) * 3; o < end; o += 3) {
+      for (let o = ((y - y0) * w + x0) * 3, end = ((y - y0) * w + x1) * 3; o < end; o += 3) {
         light[o] += r * (1 - light[o])
         light[o + 1] += g * (1 - light[o + 1])
         light[o + 2] += b * (1 - light[o + 2])
       }
     }
   }
-  const image = new ImageData(W, y1 - y0),
+  const image = new ImageData(w, y1 - y0),
     out = new Uint32Array(image.data.buffer)
   for (let p = 0, o = 0; p < light.length; p += 3, o++)
     out[o] =
@@ -119,15 +116,13 @@ export function sky(
   flags: number,
   ink: string[],
   /** 1 at night, 0 by day. */
-  dark = 1,
-  hour = 0,
-  /** The sky above the hills, in LCD cells, and cells per canvas unit. */
-  clip?: Path2D,
-  cell = 1,
+  dark: number,
+  hour: number,
+  /** The sky above the hills, in LCD cells. */
+  clip: Path2D,
 ) {
   ctx.save()
   if (flags & 4) curtains(ctx, w, h, pitch, time, ink, dark)
-  ctx.globalCompositeOperation = 'source-over'
   // The moon rides opposite the sun and sets behind the hills.
   const moonHour = (hour + 12) % 24
   const rise = Math.sin(((moonHour - 6) / 12) * Math.PI)
@@ -135,12 +130,10 @@ export function sky(
     const ring = (flags & 3) === 1
     const x = w * (0.15 + 0.7 * ((moonHour - 6) / 12)),
       y = h * (0.62 - 0.5 * rise)
-    if (clip) {
-      ctx.save()
-      ctx.scale(cell, cell)
-      ctx.clip(clip)
-      ctx.scale(1 / cell, 1 / cell)
-    }
+    ctx.save()
+    ctx.scale(pitch, pitch)
+    ctx.clip(clip)
+    ctx.scale(1 / pitch, 1 / pitch)
     const radius = Math.max(2, Math.round((Math.min(w, h) * (ring ? 0.088 : 0.036)) / pitch))
     ctx.save()
     ctx.translate(x, y)
@@ -173,7 +166,7 @@ export function sky(
         if (Math.abs(i) > radius) ctx.fillRect(i, Math.round(-i * 0.32 - lift), 1, 1)
       }
     ctx.restore()
-    if (clip) ctx.restore()
+    ctx.restore()
   }
   if (flags & 32) {
     ctx.fillStyle = ink[21]

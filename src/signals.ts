@@ -79,8 +79,8 @@ export class Signals {
   light(part: number) {
     this.lights[part] = 1
   }
-  pulse(bit: number, reverse = false, delay = 0) {
-    this.pulses.push({ bit, reverse, start: this.clock + delay })
+  pulse(bit: number, reverse = false) {
+    this.pulses.push({ bit, reverse, start: this.clock })
   }
   report(text: string) {
     this.caption = text
@@ -104,7 +104,6 @@ export class Signals {
     if (lane) glow(lane.pixels, 0.9, lane.open)
     for (const p of this.pulses) {
       const age = (this.clock - p.start) * 2
-      if (age < 0) continue
       const trace = traces.find((t) => t.bit === p.bit)
       if (!trace) continue
       glow(trace.pixels, (1 - age) * 0.83, trace.open)

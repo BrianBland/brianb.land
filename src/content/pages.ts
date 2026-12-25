@@ -124,36 +124,20 @@ const HOME = '[about](/about)  [projects](/projects)  [contact](/contact)'
 
 /** This site's source. */
 export const REPO = 'https://github.com/BrianBland/brianb.land'
-/** Extra links after a project's name, as label and target. */
-const extras: Record<string, [string, string]> = { wattcade: ['play', '/projects/wattcade/play'] }
-/** The projects page, in order: name and one line. */
+/** The projects page, in order: name, one line and where the name links. */
 const projects = [
-  ['sidewinder', 'Zero-dependency builder-optimized Base node in Rattle.'],
-  ['warpseal', 'Lightning-fast cryptography.'],
-  ['mach205', 'Fastest SLH-DSA on Earth.'],
-  ['wattcade', 'Smart trainer arcade.'],
-  ['base', 'Lead blockchain engineer.'],
-  ['distribution', 'Docker registry. Original author.'],
-  ['wtf', 'Watch Token Flows. DeFi browser.'],
-  ['shor-thing', 'A Q-day primer.'],
-  ['fossil', 'Archival EVM state.'],
-  ['basescope', 'Base fee TUI.'],
-  ['brianb.land', 'This very computer.'],
+  ['sidewinder', 'Zero-dependency builder-optimized Base node in Rattle.', 'https://github.com/BrianBland/sidewinder'],
+  ['warpseal', 'Lightning-fast cryptography.', 'https://github.com/BrianBland/warpseal'],
+  ['mach205', 'Fastest SLH-DSA on Earth.', 'https://github.com/BrianBland/mach205'],
+  ['wattcade', 'Smart trainer arcade.', 'https://github.com/BrianBland/wattcade', ' ([play](/projects/wattcade/play))'],
+  ['base', 'Lead blockchain engineer.', 'https://github.com/base/base'],
+  ['distribution', 'Docker registry. Original author.', 'https://github.com/distribution/distribution'],
+  ['wtf', 'Watch Token Flows. DeFi browser.', 'https://github.com/BrianBland/wtf'],
+  ['shor-thing', 'A Q-day primer.', 'https://brianbland.github.io/shor-thing/'],
+  ['fossil', 'Archival EVM state.', 'https://github.com/BrianBland/fossil'],
+  ['basescope', 'Base fee TUI.', 'https://github.com/BrianBland/basescope'],
+  ['brianb.land', 'This very computer.', REPO],
 ]
-/** Where each project's name links. */
-const outside: Record<string, string> = {
-  sidewinder: 'https://github.com/BrianBland/sidewinder',
-  warpseal: 'https://github.com/BrianBland/warpseal',
-  mach205: 'https://github.com/BrianBland/mach205',
-  wattcade: 'https://github.com/BrianBland/wattcade',
-  'brianb.land': REPO,
-  base: 'https://github.com/base/base',
-  distribution: 'https://github.com/distribution/distribution',
-  wtf: 'https://github.com/BrianBland/wtf',
-  'shor-thing': 'https://brianbland.github.io/shor-thing/',
-  fossil: 'https://github.com/BrianBland/fossil',
-  basescope: 'https://github.com/BrianBland/basescope',
-}
 
 export const HOST = 'brianb.land'
 
@@ -205,12 +189,7 @@ This page runs on BB-32E, a 32-bit RISC-V computer with 64 KiB of RAM. Its firmw
     path: '/projects',
     kind: 'page',
     title: 'Projects — brianb.land',
-    body: `${projects
-      .map(([name, line]) => {
-        const extra = extras[name] ? ` ([${extras[name][0]}](${extras[name][1]}))` : ''
-        return `[${name}](/projects/${name})${extra}\n${line}`
-      })
-      .join('\n\n')}
+    body: `${projects.map(([name, line, , extra = '']) => `[${name}](/projects/${name})${extra}\n${line}`).join('\n\n')}
 
 [more on github](/github)  [home](/)`,
   },
@@ -228,7 +207,7 @@ This page runs on BB-32E, a 32-bit RISC-V computer with 64 KiB of RAM. Its firmw
   { path: '/mute', kind: 'device', title: 'Mute', body: 'mute' },
   { path: '/github', kind: 'external', title: 'GitHub', body: 'https://github.com/BrianBland' },
   { path: '/source', kind: 'external', title: 'Source', body: REPO },
-  ...Object.entries(outside).map(([name, url]): Entry => ({ path: '/projects/' + name, kind: 'external', title: name, body: url })),
+  ...projects.map(([name, , url]): Entry => ({ path: '/projects/' + name, kind: 'external', title: name, body: url })),
   { path: '/x', kind: 'external', title: 'X', body: 'https://x.com/brianisbland' },
   { path: '/linkedin', kind: 'external', title: 'LinkedIn', body: 'https://www.linkedin.com/in/briantbland' },
   { path: '/email', kind: 'external', title: 'Email', body: 'mailto:contact@brianb.land' },
@@ -265,18 +244,17 @@ export function resolve(target: string) {
 }
 
 export type Span = { text: string } | { text: string; link: number }
-/** A body split into paragraphs of plain text and link spans. */
-export function parse(body: string): Span[][] {
-  return body.split(/\n\s*\n/).map((paragraph) => {
-    const spans: Span[] = []
-    const pattern = /\[([^\]]+)\]\(([^)]+)\)/g
-    let last = 0
-    for (const m of paragraph.matchAll(pattern)) {
-      if (m.index > last) spans.push({ text: paragraph.slice(last, m.index) })
-      spans.push({ text: m[1], link: resolve(m[2]) })
-      last = m.index + m[0].length
-    }
-    if (last < paragraph.length) spans.push({ text: paragraph.slice(last) })
-    return spans
-  })
+/** Text split into plain runs and links. */
+export function spans(text: string): Span[] {
+  const out: Span[] = []
+  let last = 0
+  for (const m of text.matchAll(/\[([^\]]+)\]\(([^)]+)\)/g)) {
+    if (m.index > last) out.push({ text: text.slice(last, m.index) })
+    out.push({ text: m[1], link: resolve(m[2]) })
+    last = m.index + m[0].length
+  }
+  if (last < text.length) out.push({ text: text.slice(last) })
+  return out
 }
+/** A body split into paragraphs of plain text and link spans. */
+export const parse = (body: string) => body.split(/\n\s*\n/).map(spans)
