@@ -17,7 +17,7 @@ import {
 } from './scene.ts'
 import { entries, REPO } from './content/pages.ts'
 import { STORE, ENTRY_SIZE } from './content/store.ts'
-import { ROM } from './core.ts'
+import { ROM, ROM_SIZE } from './core.ts'
 import { sourceLine, functionAt } from './source.ts'
 import firmware from '../firmware/main.c?raw'
 import './inspector.css'
@@ -94,17 +94,21 @@ const isColor = (a: number) => a >= M.palette && a < M.palette + 96
 /** The core's register window: x0 to x15, then the PC, four bytes each. */
 const isReg = (a: number) => a >= REGS && a < REGS + 68
 const PC_ADDR = REGS + 64
-/** Step through the window an address belongs to: registers, probe or RAM. */
+const isFlash = (a: number) => a >= ROM && a < ROM + ROM_SIZE
+/** Step through the window an address belongs to: registers, probe, flash or RAM. */
 const wrap = (a: number, delta: number) =>
   isReg(a)
     ? REGS + ((a - REGS + delta + 68 * 8) % 68)
     : a >= PROBE
       ? PROBE + ((a - PROBE + delta + 9 * 8) % 9)
-      : (a + delta) & 65535
+      : isFlash(a)
+        ? ROM + ((a - ROM + delta) & (ROM_SIZE - 1))
+        : (a + delta) & 65535
 function describe(m: Machine, a: number) {
   if (isReg(a)) return (a < PC_ADDR ? regNames[(a - REGS) >> 2] : 'pc') + ' · byte ' + (a % 4)
   if (fields[a]) return fields[a]
   if (a >= PROBE) return 'Probe'
+  if (isFlash(a)) return m.decode(a & ~3)
   const [start, name] = regionOf(a),
     b = m.ram[a]
   if (a === M.layout)
@@ -681,7 +685,7 @@ export class Inspector {
     } else {
       each('#trace button', (el, i) => {
         const pc = i < 5 ? m.history[(m.cycles - 5 + i) & 31] : m.pc
-        el.dataset.addr = String(pc & 65535)
+        el.dataset.addr = String(pc)
         text(el, (i === 5 ? '→ ' : '  ') + '$' + hex(pc, 4) + '  ' + m.decode(pc))
       })
       each('.registers b', (el, i) => text(el, hex(m.reg(i), 8)))
