@@ -673,7 +673,7 @@ export class Inspector {
         table.dataset.html = rows
         table.innerHTML = rows || '<small>None</small>'
       }
-      each('#store button', (el, i) => el.classList.toggle('live', i === r[M.page]))
+      each('#store button', (el) => el.classList.toggle('live', Number(el.dataset.open) === r[M.page]))
     } else if (this.tab === 3) {
       const page = a & ~31
       text($('range'), '$' + hex(page, 4) + ' – $' + hex(page + 31, 4))
