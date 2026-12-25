@@ -338,40 +338,42 @@ export class Synth {
       // Slow, overlapping swells and a low octave with a little triangle
       // content so the bass still has harmonics on small speakers.
       if (i === 0) {
-        for (let j = 1; j < 5; j++) {
-          const f = hz(chord[j]) * tune
-          const side = (j % 2 ? 1 : -1) * 0.46
+        for (const j of [1, 2]) {
+          const f = [chord[j], chord[j + 2]].map((n) => hz(n) * tune)
+          const sharp = f.map((f) => f * 1.003)
+          const side = j === 1 ? 0.46 : -0.46
           this.voice(t, f, 'sawtooth', seconds * 0.96, seconds * 11, 0.039, cutoff * 0.74, side, M.pad)
-          this.voice(t, f * 1.003, 'sine', seconds * 1.4, seconds * 12, 0.022, cutoff, -side, M.pad)
+          this.voice(t, sharp, 'sine', seconds * 1.4, seconds * 12, 0.022, cutoff, -side, M.pad)
         }
       }
       if (i === 0 || i === 4 || (i === 7 && world === 2)) {
         const f = hz(chord[0] + (i === 4 && r[M.width] > 65 ? 7 : 0)) * tune
-        this.voice(t, f, 'triangle', 0.057, seconds * 5.6, i === 0 ? 0.155 : 0.095, 410, 0, M.bass)
-        this.voice(t, f * 2, 'sine', 0.04, seconds * 4, 0.043, 700, 0, M.bass)
+        this.voice(t, [f], 'triangle', 0.057, seconds * 5.6, i === 0 ? 0.155 : 0.095, 410, 0, M.bass)
+        this.voice(t, [f * 2], 'sine', 0.04, seconds * 4, 0.043, 700, 0, M.bass)
       }
       if (play) {
         const wave = r[M.wave]
         const count = 1 + (wave >> 6)
         const tail = seconds * 2.9 * decay(r[M.tail])
         const f = hz(note) * tune
-        for (let j = 0; j < count; j++) {
+        const spread = Array.from({ length: count }, (_, j) => {
           const cents = (j - (count - 1) / 2) * ((wave >> 2) & 15) * 2.5
-          this.voice(
-            t,
-            f * 2 ** (cents / 1200),
-            waves[wave & 3],
-            attack(r[M.attack]),
-            tail,
-            (accent * ((wave & 3) > 1 ? 0.064 : 0.096)) / count,
-            cutoff * 2.25,
-            pan,
-            M.lead,
-          )
-        }
+          return f * 2 ** (cents / 1200)
+        })
         this.voice(
           t,
-          f * 2,
+          spread,
+          waves[wave & 3],
+          attack(r[M.attack]),
+          tail,
+          (accent * ((wave & 3) > 1 ? 0.064 : 0.096)) / count,
+          cutoff * 2.25,
+          pan,
+          M.lead,
+        )
+        this.voice(
+          t,
+          [f * 2],
           'sine',
           attack(r[M.attack]) / 2,
           tail * 0.36,
@@ -397,12 +399,12 @@ export class Synth {
     const t = this.ctx.currentTime + 0.01
     const tune = tuning(r[M.pitch])
     if (harmony) {
-      for (const n of chord.slice(1))
-        this.voice(t, hz(n) * tune, 'triangle', 0.04, 0.76, 0.055, cutoff, 0, M.pad)
+      const f = chord.slice(1).map((n) => hz(n) * tune)
+      this.voice(t, f, 'triangle', 0.04, 0.76, 0.055, cutoff, 0, M.pad)
     } else {
       this.voice(
         t,
-        hz(note) * tune,
+        [hz(note) * tune],
         waves[r[M.wave] & 3],
         attack(r[M.attack]),
         0.52,
@@ -413,9 +415,10 @@ export class Synth {
       )
     }
   }
+  // Notes that differ only in pitch share one filter, gain and pan.
   private voice(
     t: number,
-    f: number,
+    notes: number[],
     type: OscillatorType,
     attack: number,
     length: number,
@@ -425,27 +428,33 @@ export class Synth {
     layer: typeof M.lead | typeof M.bass | typeof M.pad,
   ) {
     const c = this.ctx!
-    const osc = c.createOscillator(),
-      filter = c.createBiquadFilter(),
+    const filter = c.createBiquadFilter(),
       gain = c.createGain(),
       stereo = c.createStereoPanner()
-    osc.type = type
-    osc.frequency.value = f
-    osc.detune.value = Math.log2(this.timing.speed) * 1200 - (1 - this.timing.voltage) * 340
     stereo.pan.value = pan
     filter.type = 'lowpass'
     filter.Q.value = 0.6
+    // Solve the filter once a block, not for every sample of the sweep. The
+    // block a note starts in reads the cutoff from before the note.
+    filter.frequency.automationRate = 'k-rate'
+    filter.frequency.value = cutoff
     filter.frequency.setValueAtTime(cutoff, t)
     filter.frequency.exponentialRampToValueAtTime(Math.max(130, cutoff * 0.42), t + length)
     gain.gain.setValueAtTime(0, t)
     gain.gain.linearRampToValueAtTime(volume, t + Math.min(attack, length * 0.35))
     gain.gain.exponentialRampToValueAtTime(volume * 0.55, t + length * 0.37)
     gain.gain.exponentialRampToValueAtTime(0.00001, t + length)
-    osc.connect(filter).connect(gain).connect(stereo)
-    stereo.connect(this.layers[layer - M.lead])
-    this.oscillators.add(osc)
-    osc.onended = () => this.oscillators.delete(osc)
-    osc.start(t)
-    osc.stop(t + length)
+    filter.connect(gain).connect(stereo).connect(this.layers[layer - M.lead])
+    for (const f of notes) {
+      const osc = c.createOscillator()
+      osc.type = type
+      osc.frequency.value = f
+      osc.detune.value = Math.log2(this.timing.speed) * 1200 - (1 - this.timing.voltage) * 340
+      osc.connect(filter)
+      this.oscillators.add(osc)
+      osc.onended = () => this.oscillators.delete(osc)
+      osc.start(t)
+      osc.stop(t + length)
+    }
   }
 }
