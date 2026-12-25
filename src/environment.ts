@@ -196,15 +196,22 @@ export function windows(
   ctx.restore()
 }
 
-/** Path covering the sky above each column's horizon. */
+/**
+ * Path covering the sky above each column's horizon, as one outline along the
+ * hills. A rect for each step would cut every row of open sky into about a
+ * hundred pieces, and make clipping to it slow.
+ */
 export function skyPath(horizon: Uint16Array) {
   const path = new Path2D()
+  path.moveTo(0, 0)
   for (let x = 0; x < horizon.length; ) {
     let end = x + 1
     while (end < horizon.length && horizon[end] === horizon[x]) end++
-    path.rect(x, 0, end - x, horizon[x])
+    path.lineTo(x, horizon[x])
+    path.lineTo(end, horizon[x])
     x = end
   }
+  path.lineTo(horizon.length, 0)
   return path
 }
 
