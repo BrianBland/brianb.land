@@ -5,18 +5,29 @@ void main() {
   gl_Position = vec4(p, 0.0, 1.0);
 }`
 
+/** Runs of cells, one an instance: first column and row, then one past the last. */
+export const runVertex = `#version 300 es
+layout(location = 0) in vec4 aRun;
+uniform vec2 uRes;
+uniform float uPitch;
+void main() {
+  vec2 p = mix(aRun.xy, aRun.zw, vec2(gl_VertexID & 1, gl_VertexID >> 1)) * uPitch / uRes;
+  gl_Position = vec4(p.x * 2.0 - 1.0, 1.0 - p.y * 2.0, 0.0, 1.0);
+}`
+
 // The panel, from front to back: a front glass that bends under load and
 // may be cracked into shards, a liquid crystal cell whose thickness sets how
 // much each primary is rotated, and a grid of RGB emitters. Everything below
 // the glass is addressed by physical LCD cell. Textures are stored top row
 // first, so v runs down the screen.
-export const fragment = `#version 300 es
+const panel = (calm: string) => `#version 300 es
 precision highp float;
 precision highp int;
 uniform sampler2D uFrame, uMembrane, uFaults, uCracks, uBleed;
 uniform vec2 uRes, uFrameSize, uOrigin;
 uniform float uPitch, uTick, uMask, uGain, uScar, uCrackOn, uShardScale;
-uniform float uFront, uRelease, uWave, uReach, uCalm;
+uniform float uFront, uRelease, uWave, uReach;
+${calm}
 uniform int uLayout, uMode, uStuckCount;
 uniform vec4 uStuck[4];
 uniform vec3 uStuckColor[4];
@@ -180,3 +191,7 @@ void main() {
   color = min(color, vec3(1.0));
   outColor = vec4(color * alpha, alpha);
 }`
+
+export const fragment = panel('uniform float uCalm;')
+// Calm glass alone, for software renderers, which pay for both sides of a branch.
+export const calmFragment = panel('const float uCalm = 1.0;')

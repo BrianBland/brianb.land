@@ -1,4 +1,4 @@
-import { fragment, vertex } from './shader.ts'
+import { calmFragment, fragment, runVertex, vertex } from './shader.ts'
 
 export type Stuck = { axis: 0 | 1; index: number; width: number; lit: boolean; color: [number, number, number] }
 export type Frame = {
@@ -40,11 +40,18 @@ const fringe = [
 /** Device pixels of offset per encoded shard unit. See Cracks.render. */
 export const SHARD_SCALE = 255 / 20
 
+type Program = { program: WebGLProgram; uniforms: Record<string, WebGLUniformLocation | null> }
+
 export class Compositor {
   canvas: HTMLCanvasElement
   gl: WebGL2RenderingContext | null
   private ctx2d: CanvasRenderingContext2D | null = null
-  private uniforms: Record<string, WebGLUniformLocation | null> = {}
+  private full?: Program
+  /** Draws calm glass a few cells at a time, where WebGL runs in software. */
+  private calm?: Program
+  /** The cells on the canvas, unless something other than calm glass is there. */
+  private shown?: Uint32Array
+  private look = ''
   private membraneSize = [0, 0]
   private uploaded = -1
   private membraneLive = false
@@ -54,14 +61,19 @@ export class Compositor {
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas
-    const gl = canvas.getContext('webgl2', {
+    const options: WebGLContextAttributes = {
       alpha: true,
       premultipliedAlpha: true,
       antialias: false,
       depth: false,
       stencil: false,
       powerPreference: 'low-power',
-    })
+    }
+    // Refused where WebGL would run in software and every pixel costs CPU time.
+    // There the canvas keeps its picture, and only cells that change are drawn.
+    const gl =
+      canvas.getContext('webgl2', { ...options, failIfMajorPerformanceCaveat: true }) ??
+      canvas.getContext('webgl2', { ...options, preserveDrawingBuffer: true })
     this.gl = gl && this.setup(gl) ? gl : null
     if (!this.gl) this.ctx2d = canvas.getContext('2d')
     canvas.addEventListener('webglcontextlost', (e) => e.preventDefault())
@@ -70,7 +82,7 @@ export class Compositor {
     })
   }
 
-  private setup(gl: WebGL2RenderingContext) {
+  private link(gl: WebGL2RenderingContext, vertex: string, fragment: string): Program | undefined {
     const compile = (type: number, source: string) => {
       const shader = gl.createShader(type)!
       gl.shaderSource(shader, source)
@@ -85,9 +97,31 @@ export class Compositor {
     gl.linkProgram(program)
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
       console.error(gl.getProgramInfoLog(program))
-      return false
+      return
     }
     gl.useProgram(program)
+    const uniforms: Program['uniforms'] = {}
+    const count = gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS)
+    for (let i = 0; i < count; i++) {
+      const name = gl.getActiveUniform(program, i)!.name.replace(/\[0\]$/, '')
+      uniforms[name] = gl.getUniformLocation(program, name)
+    }
+    gl.uniform1f(uniforms.uShardScale, SHARD_SCALE)
+    return { program, uniforms }
+  }
+
+  private setup(gl: WebGL2RenderingContext) {
+    this.shown = undefined
+    if (gl.getContextAttributes()!.preserveDrawingBuffer) {
+      this.calm = this.link(gl, runVertex, calmFragment)
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
+      gl.enableVertexAttribArray(0)
+      gl.vertexAttribPointer(0, 4, gl.SHORT, false, 0, 0)
+      gl.vertexAttribDivisor(0, 1)
+    }
+    this.full = this.link(gl, vertex, fragment)
+    if (!this.full) return false
+    const u = this.full.uniforms
     const texture = (unit: number, filter: number) => {
       const t = gl.createTexture()!
       gl.activeTexture(gl.TEXTURE0 + unit)
@@ -115,20 +149,14 @@ export class Compositor {
     }
     this.membraneSize = [1, 1]
     this.frameSize = [0, 0]
-    const count = gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS)
-    for (let i = 0; i < count; i++) {
-      const name = gl.getActiveUniform(program, i)!.name.replace(/\[0\]$/, '')
-      this.uniforms[name] = gl.getUniformLocation(program, name)
-    }
-    ;['uFrame', 'uMembrane', 'uFaults', 'uCracks', 'uBleed'].forEach((name, unit) =>
-      gl.uniform1i(this.uniforms[name], unit),
-    )
-    gl.uniform3fv(this.uniforms.uFringe, fringe)
-    gl.uniform1f(this.uniforms.uShardScale, SHARD_SCALE)
+    ;['uFrame', 'uMembrane', 'uFaults', 'uCracks', 'uBleed'].forEach((name, unit) => gl.uniform1i(u[name], unit))
+    gl.uniform3fv(u.uFringe, fringe)
     return true
   }
 
   resize(width: number, height: number) {
+    // Setting the size clears the canvas.
+    this.shown = undefined
     if (this.canvas.width !== width) this.canvas.width = width
     if (this.canvas.height !== height) this.canvas.height = height
   }
@@ -149,10 +177,32 @@ export class Compositor {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, w, h, 0, gl.RED, gl.FLOAT, field)
   }
 
+  /**
+   * The part of each row that differs from the canvas: first column and row,
+   * then one past the last. Several parts a row cost more to set up than they save.
+   */
+  private changes(f: Frame, cells: Uint32Array) {
+    const { width: w, height: h } = f.frame
+    const look = [f.pitch, f.layout, f.mask].join()
+    const old = look === this.look ? this.shown : undefined
+    this.shown = cells
+    this.look = look
+    if (!old) return [0, 0, w, h]
+    const runs: number[] = []
+    for (let y = 0; y < h; y++) {
+      const row = y * w
+      let from = 0,
+        to = w
+      while (from < to && cells[row + from] === old[row + from]) from++
+      while (from < to && cells[row + to - 1] === old[row + to - 1]) to--
+      if (from < to) runs.push(from, y, to, y + 1)
+    }
+    return runs
+  }
+
   render(f: Frame) {
     const gl = this.gl
     if (!gl) return this.fallback(f)
-    const u = this.uniforms
     const { width, height } = this.canvas
     const m = f.membrane
     // Calm glass shows nothing but the picture through the emitters, and
@@ -163,6 +213,9 @@ export class Compositor {
     // conversions an upload straight from a canvas goes through.
     const { width: fw, height: fh } = f.frame
     const pixels = f.frame.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, fw, fh).data
+    const runs = calm && this.calm && this.changes(f, new Uint32Array(pixels.buffer))
+    if (!runs) this.shown = undefined
+    else if (!runs.length) return
     gl.activeTexture(gl.TEXTURE0)
     if (fw !== this.frameSize[0] || fh !== this.frameSize[1]) {
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, fw, fh, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
@@ -180,6 +233,8 @@ export class Compositor {
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, f.frame.width, f.frame.height, 0, gl.RED, gl.UNSIGNED_BYTE, f.severed)
       this.uploaded = f.revision
     }
+    const { program, uniforms: u } = runs && this.calm ? this.calm : this.full!
+    gl.useProgram(program)
     gl.uniform2f(u.uRes, width, height)
     gl.uniform2f(u.uFrameSize, f.frame.width, f.frame.height)
     gl.uniform1f(u.uPitch, f.pitch)
@@ -209,7 +264,10 @@ export class Compositor {
     gl.uniform1f(u.uCalm, calm ? 1 : 0)
     gl.uniform4fv(u.uStuck, stuck)
     gl.uniform3fv(u.uStuckColor, colors)
-    gl.drawArrays(gl.TRIANGLES, 0, 3)
+    if (runs) {
+      gl.bufferData(gl.ARRAY_BUFFER, new Int16Array(runs), gl.STREAM_DRAW)
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, runs.length / 4)
+    } else gl.drawArrays(gl.TRIANGLES, 0, 3)
   }
 
   // Without WebGL2 the panel still shows the picture and still opens.
