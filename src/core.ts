@@ -149,72 +149,88 @@ export class Core {
         return '.word ' + hex(w, 8)
     }
   }
+  private trap() {
+    this.fault = 'Trap at $' + hex(this.pc, 4)
+  }
+  /** Runs one instruction. It allocates nothing: this is the page's busiest loop. */
   step() {
-    const pc = this.pc
-    const trap = () => {
-      this.fault = 'Trap at $' + hex(pc, 4)
-    }
-    const w = this.fetch(pc)
-    if (w === null) return trap()
-    const { op, d, f, s, t, i, offset, branch, jump } = unpack(w)
-    const a = this.reg(s),
-      b = this.reg(t)
-    let result: number | undefined,
-      next = pc + 4
-    const upper = w >>> 25
-    if ((s > 15 && [3, 19, 35, 51, 99, 103].includes(op)) || (t > 15 && [35, 51, 99].includes(op)))
-      return trap()
+    const { regs } = this
+    const pc = regs[16] >>> 0
+    let w: number
+    if (pc % 4) return this.trap()
+    if (pc < ROM) w = this.bus.getInt32(pc, true)
+    else if (pc < ROM + ROM_SIZE) w = this.flash.getInt32(pc - ROM, true)
+    else return this.trap()
+    const op = w & 127,
+      d = (w >>> 7) & 31,
+      f = (w >>> 12) & 7,
+      s = (w >>> 15) & 31,
+      t = (w >>> 20) & 31
+    let next = pc + 4,
+      result = 0,
+      // Whether the instruction writes a register.
+      sets = true
     switch (op) {
-      case 3:
-      case 35: {
-        const load = op === 3
-        const addr = (a + (load ? i : offset)) >>> 0
+      case 3: {
+        if (s > 15 || f === 3 || f > 5) return this.trap()
         const count = 1 << (f & 3)
-        if (!(load ? loads : stores)[f] || addr % count) return trap()
-        if (load) {
-          const at = this.map(addr, count)
-          if (!at) return trap()
-          const [view, k] = at
-          if (addr < 0x10000) this.lastRead = addr
-          result =
-            f === 0
-              ? view.getInt8(k)
-              : f === 1
-                ? view.getInt16(k, true)
-                : f === 2
-                  ? view.getInt32(k, true)
-                  : f === 4
-                    ? view.getUint8(k)
-                    : view.getUint16(k, true)
-        } else {
-          // Flash is read only. A store there is a bus error.
-          if (addr + count > 0x10000) return trap()
-          for (let n = 0; n < count; n++) this.write(addr + n, b >>> (n * 8))
-        }
+        const addr = ((s && regs[s]) + (w >> 20)) >>> 0
+        if (addr % count) return this.trap()
+        let view = this.bus,
+          at = addr
+        if (addr < ROM) this.lastRead = addr
+        else if (addr < ROM + ROM_SIZE) {
+          view = this.flash
+          at -= ROM
+        } else return this.trap()
+        result =
+          f === 0
+            ? view.getInt8(at)
+            : f === 1
+              ? view.getInt16(at, true)
+              : f === 2
+                ? view.getInt32(at, true)
+                : f === 4
+                  ? view.getUint8(at)
+                  : view.getUint16(at, true)
+        break
+      }
+      case 35: {
+        if (s > 15 || t > 15 || f > 2) return this.trap()
+        const count = 1 << f
+        const addr = ((s && regs[s]) + (((w >> 25) << 5) | d)) >>> 0
+        // Flash is read only. A store there is a bus error.
+        if (addr % count || addr >= ROM) return this.trap()
+        const b = t && regs[t]
+        for (let n = 0; n < count; n++) this.write(addr + n, b >>> (n * 8))
+        sets = false
         break
       }
       case 19:
       case 51: {
         const imm = op === 19
-        const arg = imm ? i : b
+        if (s > 15 || (!imm && t > 15)) return this.trap()
+        const upper = w >>> 25
         if (
           (!imm || f === 1 || f === 5) &&
           upper !== 0 &&
           !(upper === 32 && (f === 5 || (!imm && f === 0)))
         )
-          return trap()
+          return this.trap()
+        const a = s && regs[s],
+          arg = imm ? w >> 20 : t && regs[t]
         switch (f) {
           case 0:
-            result = !imm && upper === 32 ? a - b : a + arg
+            result = !imm && upper === 32 ? a - arg : a + arg
             break
           case 1:
             result = a << arg
             break
           case 2:
-            result = +(a < arg)
+            result = a < arg ? 1 : 0
             break
           case 3:
-            result = +(a >>> 0 < arg >>> 0)
+            result = a >>> 0 < arg >>> 0 ? 1 : 0
             break
           case 4:
             result = a ^ arg
@@ -231,11 +247,17 @@ export class Core {
         }
         break
       }
-      case 99:
-        if (!branches[f]) return trap()
-        if ([a === b, a !== b, false, false, a < b, a >= b, a >>> 0 < b >>> 0, a >>> 0 >= b >>> 0][f])
-          next = pc + branch
+      case 99: {
+        if (s > 15 || t > 15 || f === 2 || f === 3) return this.trap()
+        const a = s && regs[s],
+          b = t && regs[t]
+        // The low bit of the function code inverts the test.
+        const met = f < 2 ? a === b : f < 6 ? a < b : a >>> 0 < b >>> 0
+        if (met !== !!(f & 1))
+          next = pc + (((w >> 31) << 12) | ((d & 1) << 11) | (((w >>> 25) & 63) << 5) | (d & 30))
+        sets = false
         break
+      }
       case 55:
         result = w & ~4095
         break
@@ -244,30 +266,30 @@ export class Core {
         break
       case 111:
         result = next
-        next = pc + jump
+        next =
+          pc + (((w >> 31) << 20) | (w & 0xff000) | (((w >>> 20) & 1) << 11) | (((w >>> 21) & 1023) << 1))
         break
       case 103:
-        if (f) return trap()
+        if (f || s > 15) return this.trap()
         result = next
-        next = (a + i) & ~1
+        next = ((s && regs[s]) + (w >> 20)) & ~1
         break
       case 15:
-        if (f) return trap()
+        if (f) return this.trap()
+        sets = false
         break
       case 115:
-        if (w !== 115) return trap()
+        if (w !== 115) return this.trap()
         this.blank()
+        sets = false
         break
       default:
-        return trap()
+        return this.trap()
     }
-    if (next % 4) return trap()
-    if (result !== undefined && d) {
-      if (d > 15) return trap()
-      this.regs[d] = result
-    }
-    this.history[this.cycles++ & 31] = pc >>> 0
-    this.pc = next
+    if (next % 4 || (sets && d > 15)) return this.trap()
+    if (sets && d) regs[d] = result
+    this.history[this.cycles++ & 31] = pc
+    regs[16] = next
     this.fault = ''
   }
 }
