@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { F, M, Machine } from '../src/machine.ts'
+import { F, M, Machine, recipes } from '../src/machine.ts'
 import { Timing, supply } from '../src/timing.ts'
 import { Sequencer } from '../src/sequencer.ts'
 import { initFont, fontChars } from '../src/display.ts'
@@ -150,7 +150,7 @@ test('the score can pin each bar and melodic step while other cells still follow
   assert.equal(score(r, 0).note, 76)
   assert.equal(score(r, 64).voice, 7)
   const other = score(r, 8).chordIndex
-  machine.setScene(2, 92)
+  r.set([recipes[2], 92], M.world)
   assert.notEqual(score(r, 8).chordIndex, other)
   assert.equal(score(r, 0).note, 76)
   assert.equal(r[cellAddress(1, 0)], 0)
@@ -162,7 +162,7 @@ test('the score can pin each bar and melodic step while other cells still follow
   assert.equal(r[M.seed], 92)
   assert.equal(r[M.harmony], 0)
   assert.equal(r[M.melody], 0)
-  machine.setScene(0, 0)
+  r.set([recipes[0], 0], M.world)
   assert.deepEqual(score(r, 0), original)
 })
 

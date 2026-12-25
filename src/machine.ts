@@ -311,19 +311,6 @@ export class Machine extends Core {
     this.ram.set([96, 128], M.level)
     this.analog.fill(0, F.drop, F.damp + 1)
   }
-  reroll(rng = Math.random) {
-    this.setScene(((this.ram[M.world] & 3) + 1 + Math.floor(rng() * 3)) % 4, Math.floor(rng() * 256))
-    this.write(M.height, 57 + Math.floor(rng() * 15))
-    this.write(M.width, 53 + Math.floor(rng() * 24))
-  }
-  setScene(world: number, seed: number) {
-    this.write(M.seed, seed)
-    this.write(M.height, 64)
-    this.write(M.width, 64)
-    this.write(M.sky, 0x88)
-    this.write(M.world, recipes[world & 3])
-    architecture[world & 3].forEach((v, i) => this.write(M.roof + i, v))
-  }
   resetColors() {
     this.ram.set(rotations, M.hue)
     colors.forEach((s, i) =>

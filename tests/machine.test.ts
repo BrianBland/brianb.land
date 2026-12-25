@@ -125,7 +125,7 @@ test('a scene bit changes the rendered palette without rewriting the source colo
   }
 })
 
-test('hue bytes are scene-local and the shared palette survives rerolls', () => {
+test('hue bytes are scene-local and every scene grades the shared palette', () => {
   const m = new Machine(),
     r = m.ram
   const original = recipes.map((_, i) => gradedPalette(r, i))
@@ -140,12 +140,9 @@ test('hue bytes are scene-local and the shared palette survives rerolls', () => 
   }
   m.write(M.palette + 18, 215)
   for (let i = 0; i < 4; i++) {
-    m.setScene(i, 42)
+    r[M.world] = recipes[i]
     assert.notDeepEqual(gradedPalette(r).slice(18, 21), original[i].slice(18, 21))
   }
-  m.reroll()
-  assert.equal(r[M.palette + 18], 215)
-  assert.equal(r[M.hue + 1], 42)
   m.resetColors()
   assert.deepEqual(gradedPalette(r, 1), original[1])
 })
@@ -166,10 +163,6 @@ test('architecture registers raise buildings only where the scene asks for them'
   const { cover } = sites(2)
   assert.equal(cover![0], 0)
   assert.equal(cover![(h - 1) * w + w / 2], 1)
-  // A scene change loads that scene's architecture.
-  const m = new Machine()
-  m.setScene(3, 1)
-  assert.deepEqual(Array.from(m.ram.subarray(M.roof, M.roof + 4)), architecture[3])
 })
 
 test('a timelapse runs the clock fast, stopping keeps its time, and FF rejoins the wall clock', () => {
