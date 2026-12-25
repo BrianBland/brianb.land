@@ -106,7 +106,26 @@ export class Board {
     return px.grid(X(x), Y(GRID.y), X(x + 7 * GRID.dx + GRID.w), Y(GRID.y + 7 * GRID.dy + GRID.h), 8, 8)
   }
 
-  layout(w: number, h: number, safeTop = 0, safeBottom = 0, deviceRatio = 1) {
+  private pending?: () => void
+  private timer?: number
+  /**
+   * Take a new size. Nobody sees the board until the glass gives way, so the
+   * layout waits until the size settles, or until prepare() asks for it.
+   */
+  resize(...size: Parameters<Board['layout']>) {
+    // The old picture mustn't show through while the panel redraws.
+    this.ctx.canvas.width = this.screens.width = 0
+    this.pending = () => this.layout(...size)
+    window.clearTimeout(this.timer)
+    this.timer = window.setTimeout(() => this.prepare(), 2000)
+  }
+  /** Lay the board out now, if a new size is still waiting. */
+  prepare() {
+    this.pending?.()
+    this.pending = undefined
+  }
+
+  private layout(w: number, h: number, safeTop = 0, safeBottom = 0, deviceRatio = 1) {
     this.w = w
     this.h = h
     // Pixel art: a few CSS pixels per art pixel, rounded to whole device
