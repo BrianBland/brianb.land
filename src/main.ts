@@ -311,6 +311,8 @@ let last = performance.now() / 1000,
 let divider = 0
 let consoleSeen = -1
 let hovered = -1
+/** What the still picture on the glass was drawn from. */
+let shown = ''
 function animate(ms: number) {
   const time = ms / 1000,
     dt = Math.min(0.1, time - last),
@@ -387,8 +389,12 @@ function animate(ms: number) {
       synth.meter(board.levels, board.waveform)
       board.draw(time, still)
     }
-    if (mode !== 2) glass.draw(display.render(display.time, still), time, still)
-    else inspector.update()
+    // With motion off, draw only what has changed, and once a second in case
+    // the key misses something.
+    const key = still && mode === 0 && !glass.busy && !glass.blank ? Math.floor(time) + display.stillKey() : ''
+    if (mode === 2) inspector.update()
+    else if (!key || key !== shown) glass.draw(display.render(display.time, still), time, still)
+    shown = key
   }
   requestAnimationFrame(animate)
 }

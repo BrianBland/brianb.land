@@ -222,6 +222,19 @@ export class Display {
     return { width: w, height: h, dpr, pitch, cols: fw, rows: fh }
   }
 
+  /**
+   * Everything a still panel is drawn from: while this holds, so does the
+   * picture. RAM from the panel register up to the scenery goes in whole, so a
+   * new register can't be left out. Only fog and a fading flash move with time.
+   */
+  stillKey() {
+    const r = this.machine.ram
+    let hash = 2166136261
+    for (let i = M.layout; i < M.video; i++) hash = Math.imul(hash ^ r[i], 16777619)
+    const moving = r[M.fog] > 0 || this.rain.flash > 0
+    return [hash, this.machine.videoRevision, this.hover, this.music, this.clock, this.halted, moving && this.time].join()
+  }
+
   /** Draw the next panel image at one pixel per LCD cell. */
   render(time: number, still: boolean) {
     this.layout()
