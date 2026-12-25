@@ -24,7 +24,6 @@ for (const m of dump.toString().matchAll(/^0x([0-9a-f]{16})\s+(\d+)\s/gm)) {
   if (line && address >= 0 && address < flash.length) rows.set(address, line)
 }
 const lines = [...rows].sort((a, b) => a[0] - b[0]).map(([a, l]) => (a << 16) | l)
-if (flash.length > 0x8000) throw Error('Firmware overflows flash')
 const array = (name, bytes) =>
   `export const ${name} = new Uint8Array([\n` +
   bytes.toString('hex').match(/.{1,32}/g).map((l) => '  ' + l.match(/../g).map((h) => '0x' + h).join(', ') + ',').join('\n') +

@@ -25,14 +25,3 @@ export function rows(chip: number): number[] {
   const base = [M.world, M.palette + 48, M.terminal, M.variables][chip]
   return Array.from({ length: 8 }, (_, k) => base + k)
 }
-
-/** The LED, as row and column, under a point given relative to a chip's touch target. */
-export function led(chip: number, u: number, v: number) {
-  const x = chipX(chip) + CHIP_W / 2 - TARGET.w / 2 + u * TARGET.w,
-    y = TARGET.top + v * TARGET.h
-  const clamp = (n: number) => Math.max(0, Math.min(7, Math.round(n)))
-  return {
-    row: clamp((y - GRID.y - GRID.h / 2) / GRID.dy),
-    col: clamp((x - chipX(chip) - GRID.x - GRID.w / 2) / GRID.dx),
-  }
-}

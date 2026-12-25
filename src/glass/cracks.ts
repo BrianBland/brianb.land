@@ -1,5 +1,8 @@
 import { random } from '../landscape.ts'
-import { sample } from '../panel.ts'
+
+const randomValue = random(7321)
+const table = Float32Array.from({ length: 65536 }, randomValue)
+const sample = (n: number) => table[(Math.imul(n, 4241) ^ (n >>> 5)) & 65535]
 
 export type Point = [number, number]
 /** A crack polyline. Coordinates are fractions of the panel's width and height. */

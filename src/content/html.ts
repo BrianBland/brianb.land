@@ -1,7 +1,7 @@
 import { entries, parse, HOST } from './pages.ts'
 
 /** Escapes text for HTML. */
-const esc = (s: string) =>
+export const esc = (s: string) =>
   s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 
 /** A link target as a real URL: internal paths stay paths, external entries open their URL. */

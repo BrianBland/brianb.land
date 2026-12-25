@@ -1,7 +1,7 @@
 // Static copies of the favicon for crawlers, bookmarks and home screens: the
 // firmware boots, draws its icon into RAM, and this renders it at night in
 // Alpine, the machine's own first frame.
-import { deflateSync } from 'node:zlib'
+import { crc32, deflateSync } from 'node:zlib'
 import { M, Machine } from '../src/machine.ts'
 import { gradedPalette } from '../src/palette.ts'
 
@@ -59,7 +59,7 @@ export function iconPng(size: number, opaque = false) {
     out.writeUInt32BE(data.length, 0)
     out.write(type, 4, 'ascii')
     data.copy(out, 8)
-    out.writeUInt32BE(crc(out.subarray(4, 8 + data.length)), 8 + data.length)
+    out.writeUInt32BE(crc32(out.subarray(4, 8 + data.length)), 8 + data.length)
     return out
   }
   const header = Buffer.alloc(13)
@@ -86,15 +86,4 @@ export function iconIco(size = 32) {
   head.writeUInt32LE(png.length, 14)
   head.writeUInt32LE(22, 18)
   return Buffer.concat([head, png])
-}
-
-const table = Array.from({ length: 256 }, (_, n) => {
-  let c = n
-  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
-  return c >>> 0
-})
-function crc(data: Uint8Array) {
-  let c = 0xffffffff
-  for (const b of data) c = table[(c ^ b) & 255] ^ (c >>> 8)
-  return (c ^ 0xffffffff) >>> 0
 }

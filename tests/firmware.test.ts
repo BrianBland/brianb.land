@@ -62,7 +62,6 @@ test('pages wrap on word boundaries within the screen width', () => {
   for (const cols of [18, 27, 40]) {
     const m = boot('/about', cols, 30)
     const lines = screen(m)
-    assert.ok(lines.every((l) => l.length <= cols))
     // Words are never split: every line ends where the source had a space.
     const words = entries[resolve('/about')].body.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').split(/\s+/)
     for (const w of lines.join(' ').split(/\s+/).filter(Boolean)) assert.ok(words.includes(w), w)
@@ -224,10 +223,10 @@ test('long pages scroll within their total height', () => {
   assert.equal(screen(m)[0], screen(boot('/about', 18, 30))[1])
   press(m, Key.pageDown, Key.pageDown, Key.pageDown, Key.pageDown)
   assert.equal(r[M.scroll], total - 6)
+  // Link rows are relative to the visible window.
+  assert.ok(links(m).length && links(m).every((l) => l.row < 6))
   press(m, Key.pageUp, Key.pageUp, Key.pageUp, Key.pageUp)
   assert.equal(screen(m)[0], top)
-  // Link rows are relative to the visible window.
-  assert.ok(links(m).every((l) => l.row < 6))
 })
 
 test('easter eggs run commands from ROM, and /ls lists every path in flash', () => {

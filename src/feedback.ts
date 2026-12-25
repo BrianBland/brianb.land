@@ -34,8 +34,7 @@ export class Feedback {
     frozen: boolean,
     editing: boolean,
     still: boolean,
-    // What the camera sees: the board, unless a copy in memory is handy.
-    source: HTMLCanvasElement = target.canvas,
+    source: HTMLCanvasElement,
   ) {
     const dt = Math.min(100, time * 1000 - this.last)
     this.last = time * 1000

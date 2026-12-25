@@ -6,7 +6,6 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build && node --experimental-strip-types scripts/prerender.ts",
     "firmware": "firmware/build.sh",
-    "preview": "vite preview",
     "serve": "node scripts/serve.mjs",
     "look": "node scripts/look.mjs",
     "deploy": "npm run build && npx wrangler deploy",

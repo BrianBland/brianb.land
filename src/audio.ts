@@ -72,11 +72,9 @@ export function score(r: Uint8Array, step: number) {
   return {
     chord,
     chordIndex,
-    voice,
     note,
     i,
     world,
-    beat: 30 / tempo(r[M.tempo]),
     play:
       value === rest
         ? false
@@ -150,9 +148,14 @@ export class Synth {
     }
   }
   toggle() {
-    this.ram[M.sound] = this.playing ? 0 : 1
-    if (this.ram[M.sound]) this.unlock(true)
-    else this.session(false)
+    if (this.playing) return this.mute()
+    this.ram[M.sound] = 1
+    this.unlock(true)
+    this.updateMute()
+  }
+  mute() {
+    this.ram[M.sound] = 0
+    this.session(false)
     this.updateMute()
   }
   unlock(explicit = false) {
@@ -320,10 +323,8 @@ export class Synth {
       const loop = r[M.loop]
       if (loop >= 1 && loop <= 8 && this.step >> 3 !== loop - 1) this.step = (loop - 1) * 8
       const bar = this.step >> 3
-      const part = score(r, this.step)
-      const { chord, i, pan, play, note, accent, cutoff, world } = part
-      const beat = seconds
-      const t = this.next + (i % 2 ? beat * swing(r[M.swing]) : 0)
+      const { chord, i, pan, play, note, accent, cutoff, world } = score(r, this.step)
+      const t = this.next + (i % 2 ? seconds * swing(r[M.swing]) : 0)
       window.setTimeout(
         () => {
           r[M.beat] = i
@@ -340,19 +341,19 @@ export class Synth {
         for (let j = 1; j < 5; j++) {
           const f = hz(chord[j]) * tune
           const side = (j % 2 ? 1 : -1) * 0.46
-          this.voice(t, f, 'sawtooth', beat * 0.96, beat * 11, 0.039, cutoff * 0.74, side, M.pad)
-          this.voice(t, f * 1.003, 'sine', beat * 1.4, beat * 12, 0.022, cutoff, -side, M.pad)
+          this.voice(t, f, 'sawtooth', seconds * 0.96, seconds * 11, 0.039, cutoff * 0.74, side, M.pad)
+          this.voice(t, f * 1.003, 'sine', seconds * 1.4, seconds * 12, 0.022, cutoff, -side, M.pad)
         }
       }
       if (i === 0 || i === 4 || (i === 7 && world === 2)) {
         const f = hz(chord[0] + (i === 4 && r[M.width] > 65 ? 7 : 0)) * tune
-        this.voice(t, f, 'triangle', 0.057, beat * 5.6, i === 0 ? 0.155 : 0.095, 410, 0, M.bass)
-        this.voice(t, f * 2, 'sine', 0.04, beat * 4, 0.043, 700, 0, M.bass)
+        this.voice(t, f, 'triangle', 0.057, seconds * 5.6, i === 0 ? 0.155 : 0.095, 410, 0, M.bass)
+        this.voice(t, f * 2, 'sine', 0.04, seconds * 4, 0.043, 700, 0, M.bass)
       }
       if (play) {
         const wave = r[M.wave]
         const count = 1 + (wave >> 6)
-        const tail = beat * 2.9 * decay(r[M.tail])
+        const tail = seconds * 2.9 * decay(r[M.tail])
         const f = hz(note) * tune
         for (let j = 0; j < count; j++) {
           const cents = (j - (count - 1) / 2) * ((wave >> 2) & 15) * 2.5
@@ -381,7 +382,7 @@ export class Synth {
         )
       }
       this.step = (this.step + 1) % 64
-      this.next += beat
+      this.next += seconds
     }
   }
   // Audition an edit through the same mixer and output path. Leave the

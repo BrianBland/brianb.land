@@ -3,10 +3,9 @@ import { M } from './machine.ts'
 
 const rand = random(507)
 const grains = Array.from({ length: 420 }, () => [rand(), rand(), rand(), rand()])
-type Context = CanvasRenderingContext2D
 
 export function weather(
-  ctx: Context,
+  ctx: CanvasRenderingContext2D,
   w: number,
   h: number,
   s: number,

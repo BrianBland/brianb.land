@@ -43,6 +43,7 @@ main {
   touch-action: none;
   outline: none;
   cursor: crosshair;
+  -webkit-touch-callout: none;
 }
 footer {
   position: absolute;
@@ -52,9 +53,10 @@ footer {
   left: var(--pad);
   right: var(--pad);
   pointer-events: none;
-}
-footer {
   bottom: calc(env(safe-area-inset-bottom) + var(--pad) * 0.6);
+  color: #cce9e2;
+  font-size: 13px;
+  z-index: 1;
 }
 a,
 button {
@@ -71,6 +73,7 @@ button {
   padding: 10px 0;
   cursor: pointer;
   transition: color 0.18s;
+  -webkit-tap-highlight-color: transparent;
 }
 a:hover,
 button:hover,
@@ -85,16 +88,11 @@ a:focus-visible {
 [hidden] {
   display: none !important;
 }
-a svg,
 button svg {
   width: 16px;
   fill: none;
   stroke: currentColor;
   stroke-width: 1.8;
-}
-footer {
-  color: #cce9e2;
-  font-size: 13px;
 }
 #audio svg {
   width: 19px;
@@ -177,7 +175,6 @@ main:has(.inspect) #board {
   min-width: 52px;
   color: var(--green);
 }
-#repair svg,
 #audio:not(.offscreen) svg {
   display: none;
 }
@@ -188,7 +185,8 @@ main:has(.inspect) #board {
   mask: var(--icon) center / contain no-repeat;
   filter: drop-shadow(0 0 3px #55ffad77);
 }
-#repair::before {
+#repair::before,
+#returnScreen::before {
   --icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2013%209%22%20shape-rendering%3D%22crispEdges%22%3E%3Cpath%20d%3D%22M0%200h13v1h-13zM0%201h1v1h-1zM6%201h1v1h-1zM12%201h1v1h-1zM0%202h1v1h-1zM7%202h1v1h-1zM12%202h1v1h-1zM0%203h1v1h-1zM6%203h1v1h-1zM12%203h1v1h-1zM0%204h1v1h-1zM7%204h2v1h-2zM12%204h1v1h-1zM0%205h1v1h-1zM9%205h1v1h-1zM12%205h1v1h-1zM0%206h13v1h-13zM5%207h3v1h-3zM3%208h7v1h-7z%22%2F%3E%3C%2Fsvg%3E");
   width: 26px;
   height: 18px;
@@ -205,18 +203,8 @@ main:has(.inspect) #board {
   width: 18px;
   height: 16px;
 }
-footer {
-  z-index: 1;
-}
 #targets button:focus-visible {
   outline-offset: 12px;
-}
-button,
-a {
-  -webkit-tap-highlight-color: transparent;
-}
-#screen {
-  -webkit-touch-callout: none;
 }
 
 #shuffle {
@@ -280,7 +268,6 @@ a {
   text-decoration: underline;
 }
 #text a:focus-visible {
-  outline: 2px solid var(--green);
   outline-offset: 2px;
 }
 #address {

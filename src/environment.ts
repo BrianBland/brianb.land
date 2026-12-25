@@ -18,27 +18,24 @@ const smooth = (a: number, b: number, x: number) => {
  * clock and reads back as 1.
  */
 export class Clock {
-  seconds: number
+  seconds = 0
   /** The calendar day, at local midnight. */
-  date: Date
+  date = new Date(0)
   private written = -1
   private dated = -1
-  constructor(date = new Date()) {
-    this.seconds = date.getHours() * 3600 + date.getMinutes() * 60 + date.getSeconds()
-    this.date = new Date(date.getFullYear(), date.getMonth(), date.getDate())
+  constructor(now?: Date) {
+    this.resync(now)
   }
   /** Back to the browser's local time. */
-  resync(r: Uint8Array) {
-    const now = new Date()
+  resync(now = new Date()) {
     this.seconds = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds()
     this.written = this.dated = -1
     this.date = new Date(now.getFullYear(), now.getMonth(), now.getDate())
-    r[M.second] = now.getSeconds()
   }
   advance(r: Uint8Array, dt: number) {
     // Writing FF to the rate latches the wall clock, then runs in real time.
     if (r[M.timelapse] === 0xff) {
-      this.resync(r)
+      this.resync()
       r[M.timelapse] = 1
     }
     // An edit to the hour, minute or second register sets the clock.
@@ -47,8 +44,7 @@ export class Clock {
     // So does an edit to the date.
     const day = r[M.day] | (r[M.month] << 8) | (r[M.year] << 16)
     if (this.dated >= 0 && day !== this.dated) {
-      const edited = new Date(2000 + r[M.year], (r[M.month] + 11) % 12, Math.max(1, r[M.day]))
-      if (!isNaN(+edited)) this.date = edited
+      this.date = new Date(2000 + r[M.year], (r[M.month] + 11) % 12, Math.max(1, r[M.day]))
     }
     const rate = r[M.timelapse]
     const next = this.seconds + dt * (rate <= 1 ? rate : rate * 60)
@@ -88,7 +84,6 @@ export type Daylight = {
   rain: number
   fog: number
   wind: number
-  storm: boolean
   /** What falls: rain, snow, hail or glyphs. */
   precip: number
   aurora: boolean
@@ -112,7 +107,6 @@ export function daylight(
     fog: r[M.fog] / 255,
     // Wind is signed around 128: negative blows west.
     wind: (r[M.wind] - 128) / 64,
-    storm: (r[M.weather] & 2) !== 0,
     precip: (r[M.weather] >> 3) & 3,
     aurora: (r[M.weather] & 0x20) !== 0,
     fireflies: (r[M.weather] & 0x40) !== 0,
@@ -173,7 +167,6 @@ export function windows(
   ctx: CanvasRenderingContext2D,
   sites: number[],
   d: Daylight,
-  s: number,
   ink: string[],
   edge: number,
   minutes: number,
@@ -192,24 +185,24 @@ export function windows(
     ctx.globalAlpha = 1
     ctx.fillStyle = ink[on ? lit : wall]
     if (on && dark < 0.5) ctx.globalAlpha = 0.45 + dark
-    ctx.fillRect(x * s, y * s, s, s)
+    ctx.fillRect(x, y, 1, 1)
     // Lit windows near the shore smear across the water at night.
     if (on && dark > 0.3 && edge - y < edge * 0.45 && hash(n, 3) < 0.5) {
       const ry = 2 * edge - y + Math.floor(hash(n, epoch + 1) * 3)
       ctx.globalAlpha = 0.28 * dark
-      ctx.fillRect((x - (n & 1)) * s, ry * s, 2 * s, s)
+      ctx.fillRect(x - (n & 1), ry, 2, 1)
     }
   }
   ctx.restore()
 }
 
 /** Path covering the sky above each column's horizon. */
-export function skyPath(horizon: Uint16Array, s: number) {
+export function skyPath(horizon: Uint16Array) {
   const path = new Path2D()
   for (let x = 0; x < horizon.length; ) {
     let end = x + 1
     while (end < horizon.length && horizon[end] === horizon[x]) end++
-    path.rect(x * s, 0, (end - x) * s, horizon[x] * s)
+    path.rect(x, 0, end - x, horizon[x])
     x = end
   }
   return path
@@ -224,7 +217,6 @@ export function daySky(
   [wash, glow, top]: [CanvasRenderingContext2D, CanvasRenderingContext2D, CanvasRenderingContext2D],
   w: number,
   h: number,
-  s: number,
   d: Daylight,
   sky: Path2D,
   ink: string[],
@@ -251,7 +243,7 @@ export function daySky(
     glow.fillRect(0, 0, w, h)
   }
   if (d.sun > -0.15 && d.rain < 0.6) {
-    const r = Math.max(2, Math.round((Math.min(w, h) * 0.03) / s)) * s
+    const r = Math.max(2, Math.round(Math.min(w, h) * 0.03))
     const halo = top.createRadialGradient(sx, sy, r * 0.5, sx, sy, r * 5)
     const tint = d.warmth > 0.3 ? '255,196,140' : '235,255,240'
     halo.addColorStop(0, `rgba(${tint},0.5)`)
@@ -261,10 +253,9 @@ export function daySky(
     top.fillRect(sx - r * 5, sy - r * 5, r * 10, r * 10)
     top.fillStyle = d.warmth > 0.3 ? 'rgb(255,214,160)' : ink[15]
     // A pixel disc, one LCD cell at a time.
-    const n = r / s
-    for (let j = -n; j <= n; j++) {
-      const half = Math.round(Math.sqrt(n * n - j * j))
-      top.fillRect(Math.round(sx / s - half) * s, Math.round(sy / s + j) * s, (2 * half + 1) * s, s)
+    for (let j = -r; j <= r; j++) {
+      const half = Math.round(Math.sqrt(r * r - j * j))
+      top.fillRect(Math.round(sx - half), Math.round(sy + j), 2 * half + 1, 1)
     }
   }
 }
@@ -279,18 +270,16 @@ export function aurora(ctx: CanvasRenderingContext2D, w: number, h: number, d: D
   ctx.save()
   ctx.clip(sky)
   ctx.globalCompositeOperation = 'screen'
-  {
-    ctx.fillStyle = ink[20]
-    for (let x = 0; x < w; x++) {
-      const wave = 0.5 + 0.5 * Math.sin(x * 0.045 + time * 0.35) * Math.sin(x * 0.013 - time * 0.21 + 1)
-      const top = h * (0.05 + 0.05 * Math.sin(x * 0.03 + time * 0.2))
-      const length = h * (0.12 + 0.22 * wave)
-      // Bright at the hem, fading upward, in a few dithered steps.
-      for (let k = 0; k < 6; k++) {
-        ctx.globalAlpha = night * wave * 0.65 * (1 - k / 6) ** 1.5
-        const y = Math.round(top + length * (1 - (k + 1) / 6))
-        ctx.fillRect(x, y, 1, Math.max(1, Math.round(length / 6)))
-      }
+  ctx.fillStyle = ink[20]
+  for (let x = 0; x < w; x++) {
+    const wave = 0.5 + 0.5 * Math.sin(x * 0.045 + time * 0.35) * Math.sin(x * 0.013 - time * 0.21 + 1)
+    const top = h * (0.05 + 0.05 * Math.sin(x * 0.03 + time * 0.2))
+    const length = h * (0.12 + 0.22 * wave)
+    // Bright at the hem, fading upward, in a few dithered steps.
+    for (let k = 0; k < 6; k++) {
+      ctx.globalAlpha = night * wave * 0.65 * (1 - k / 6) ** 1.5
+      const y = Math.round(top + length * (1 - (k + 1) / 6))
+      ctx.fillRect(x, y, 1, Math.max(1, Math.round(length / 6)))
     }
   }
   ctx.restore()

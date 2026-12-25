@@ -1,4 +1,4 @@
-import { entries, resolve, type Kind } from './pages.ts'
+import { entries, resolve, spans, type Kind } from './pages.ts'
 
 /** Offset of the page store within flash. Firmware code sits below it. */
 export const STORE = 0x8000
@@ -12,7 +12,7 @@ export const LINK_START = 1,
 //   0  u8   entry count
 //   1  u8   index of the not-found page
 //   2  u16  reserved
-//   4  entries, 10 bytes each: u16 path, u16 body, u16 title, u8 command,
+//   4  entries, 10 bytes each: u16 path, u16 body, u16 unused, u8 command,
 //           u8 argument, u8 kind, u8 0
 //   …  NUL-terminated strings
 export function encodeStore() {
@@ -37,18 +37,10 @@ export function encodeStore() {
     return codes
   }
   entries.forEach((entry, i) => {
-    let body: number[]
-    if (entry.kind === 'page') {
-      body = []
-      const pattern = /\[([^\]]+)\]\(([^)]+)\)/g
-      let last = 0
-      for (const m of entry.body.matchAll(pattern)) {
-        body.push(...ascii(entry.body.slice(last, m.index)))
-        body.push(LINK_START, resolve(m[2]), ...ascii(m[1]), LINK_END)
-        last = m.index + m[0].length
-      }
-      body.push(...ascii(entry.body.slice(last)))
-    } else body = ascii(entry.body)
+    const body =
+      entry.kind === 'page'
+        ? spans(entry.body).flatMap((s) => ('link' in s ? [LINK_START, s.link, ...ascii(s.text), LINK_END] : ascii(s.text)))
+        : ascii(entry.body)
     const k = header + i * ENTRY_SIZE
     const put16 = (at: number, v: number) => {
       bytes[at] = v & 255
@@ -56,7 +48,6 @@ export function encodeStore() {
     }
     put16(k, string(ascii(entry.path)))
     put16(k + 2, string(body))
-    put16(k + 4, string(ascii(entry.title.replace('—', '-'))))
     if (entry.run) [bytes[k + 6], bytes[k + 7]] = entry.run
     bytes[k + 8] = kinds[entry.kind]
   })

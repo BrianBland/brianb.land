@@ -96,12 +96,12 @@ function well(c: C, x0: number, y0: number, x1: number, y1: number, fill = ink.s
  * one of gap, lit at the tip and dark where they enter the package.
  * side: 0 top, 1 right, 2 bottom, 3 left. Leads run from the body edge out.
  */
-function leads(c: C, b: Box, side: number, length: number, pitch = 3, width = 2, from = 0, to = 1) {
+function leads(c: C, b: Box, side: number, length: number) {
   const along = side % 2 ? b.h : b.w
-  const start = along * from,
-    span = along * (to - from)
-  const n = Math.max(1, Math.floor((span - 2) / pitch))
-  const offset = Math.round(start + (span - n * pitch + (pitch - width)) / 2)
+  const pitch = 3,
+    width = 2
+  const n = Math.max(1, Math.floor((along - 2) / pitch))
+  const offset = Math.round((along - n * pitch + (pitch - width)) / 2)
   for (let i = 0; i < n; i++) {
     const a = offset + i * pitch
     for (let k = 0; k < length; k++) {
@@ -281,10 +281,7 @@ function dimm(c: C, b: Box) {
   }
 }
 
-/** A display module on its flex cable. Returns the screen, in art pixels. */
-export function screenBox(b: Box, inset: number, label: number) {
-  return { x: b.x + inset, y: b.y + inset, w: b.w - inset * 2, h: b.h - inset * 2 - label }
-}
+/** A display module on its flex cable. */
 function monitor(c: C, b: Box, k: number) {
   // The flex: gold with dark ribs, clamped by a little plate.
   const f0 = Math.round(b.x + b.w * 0.34),
@@ -385,8 +382,8 @@ export function sprite(c: C, i: number, b: Box, k: number) {
  * Background scatter on the art grid: little SOIC chips and columns of
  * chip resistors, turned in quarter turns.
  */
-export function scatter(c: C, w: number, h: number, step: number, seed = 641) {
-  const rng = random(seed)
+export function scatter(c: C, w: number, h: number, step: number) {
+  const rng = random(641)
   const count = Math.round((w * h * step * step) / 11300)
   for (let i = 0; i < count; i++) {
     const ox = Math.floor((rng() * w) / 8) * 8,

@@ -1,4 +1,4 @@
-import { sequencerMarkup } from './sequencer.ts'
+import { sequencerMarkup, text } from './sequencer.ts'
 import { clockScale, volts, type Timing } from './timing.ts'
 import { waves, tuning, decay, tempo, attack, swing, balance, delayBeats } from './audio.ts'
 import { F, hex, M, PROBE, worlds } from './machine.ts'
@@ -194,7 +194,6 @@ const speakerRegisters = [
       v === 128 ? 'Center' : Math.round(100 * Math.abs(balance(v))) + '% ' + (v < 128 ? 'L' : 'R'),
   },
 ]
-const depth = (v: number) => Math.round((100 * v) / 255) + '%'
 const two = (v: number) => String(v).padStart(2, '0')
 /** The real-time clock: the time of day, then the weather it drives. */
 const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
@@ -226,8 +225,8 @@ const banks = {
       bits: weights,
       decode: (v: number) => clockScale(v).toFixed(2) + '×',
     },
-    { address: PROBE + F.drift, label: 'Drift', bits: weights, decode: depth },
-    { address: PROBE + F.clockFault, label: 'Clock fault', bits: weights, decode: depth },
+    { address: PROBE + F.drift, label: 'Drift', bits: weights, decode: depthOf },
+    { address: PROBE + F.clockFault, label: 'Clock fault', bits: weights, decode: depthOf },
   ],
   power: [
     {
@@ -236,8 +235,8 @@ const banks = {
       bits: weights,
       decode: (v: number) => volts(v).toFixed(2) + ' V',
     },
-    { address: PROBE + F.ripple, label: 'Ripple', bits: weights, decode: depth },
-    { address: PROBE + F.powerFault, label: 'Voltage sag', bits: weights, decode: depth },
+    { address: PROBE + F.ripple, label: 'Ripple', bits: weights, decode: depthOf },
+    { address: PROBE + F.powerFault, label: 'Voltage sag', bits: weights, decode: depthOf },
   ],
 }
 export type Bank = keyof typeof banks
@@ -295,12 +294,9 @@ export function sceneMarkup(bank: Bank) {
         : audio
           ? sequencerMarkup
           : bank === 'time'
-            ? '<div class="path-label">RTC → Sun · Moon · Stars · Lights</div><div class="readout"><span id="reading" class="clock"></span></div>'
+            ? '<div class="path-label">RTC → Sun · Moon · Stars · Lights</div><div class="readout"><span id="reading"></span></div>'
             : legendRow
   return `<div class="scene ${bank}">${header}${rows}</div>`
-}
-function set(el: Element, v: string) {
-  if (el.textContent !== v) el.textContent = v
 }
 export function renderScene(
   root: HTMLElement,
@@ -312,9 +308,9 @@ export function renderScene(
   bank: Bank,
 ) {
   if (bank === 'synth')
-    root.querySelectorAll('summary span').forEach((el, i) => set(el, groups[i].summary(ram)))
+    root.querySelectorAll('summary span').forEach((el, i) => text(el, groups[i].summary(ram)))
   if (bank === 'time')
-    set(
+    text(
       root.querySelector('#reading')!,
       [ram[M.hour] % 24, ram[M.minute] % 60, ram[M.second] % 60].map(two).join(':') +
         '  ·  ' +
@@ -347,15 +343,15 @@ export function renderScene(
     const expanded = active && editing
     if (byte.getAttribute('aria-expanded') !== String(expanded))
       byte.setAttribute('aria-expanded', String(expanded))
-    set(byte, '0x' + (active && editing ? buffer.padEnd(2, '_') : hex(value)))
-    set(row.querySelector('output')!, decode(value))
+    text(byte, '0x' + (active && editing ? buffer.padEnd(2, '_') : hex(value)))
+    text(row.querySelector('output')!, decode(value))
     row.querySelectorAll('button[data-bit]').forEach((btn, i) => {
       const on = !!(value & (128 >> i))
       if (address === M.pattern || address === M.mixGate)
         btn.classList.toggle('playing', !!ram[M.sound] && i === ram[M.beat])
       if (btn.getAttribute('aria-pressed') !== String(on)) {
         btn.setAttribute('aria-pressed', String(on))
-        set(btn.querySelector('b')!, on ? '1' : '0')
+        text(btn.querySelector('b')!, on ? '1' : '0')
       }
     })
     if (expanded && (opening || row.nextElementSibling !== keys)) {
@@ -392,7 +388,7 @@ export function drawScope(ctx: CanvasRenderingContext2D, samples: Uint8Array, st
 export function drawTiming(root: HTMLElement, timing: Timing, power: boolean, still: boolean) {
   const ctx = root.querySelector<HTMLCanvasElement>('#scope')!.getContext('2d')!
   const value = power ? volts(timing.voltage * 255).toFixed(2) + ' V' : timing.speed.toFixed(2) + '×'
-  set(
+  text(
     root.querySelector('#reading')!,
     value + '  ·  ' + (timing.brownout ? 'Brownout' : (timing.rate * 60).toFixed(1) + ' Hz scan'),
   )
