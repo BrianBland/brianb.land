@@ -373,10 +373,11 @@ test('a foghorn sounds in harbor fog', () => {
 test('the program counter maps back to the line of C it came from', async () => {
   const { readFileSync } = await import('node:fs')
   const { sourceLine, functionAt } = await import('../src/source.ts')
+  const { lines } = await import('../src/lines.ts')
   const source = readFileSync(new URL('../firmware/main.c', import.meta.url), 'utf8').split('\n')
   const m = boot('/')
   // Between frames the core waits at the ecall in frame().
-  const line = sourceLine(m.pc - 4)
+  const line = sourceLine(lines, m.pc - 4)
   assert.ok(line > 0 && line <= source.length)
   assert.equal(functionAt(source, line), 'frame')
   assert.match(source[line - 1], /ecall/)

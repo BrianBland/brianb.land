@@ -1,10 +1,9 @@
 // Maps the program counter back to the firmware's C source, using the line
 // table firmware/build.sh takes from the compiler's debug info.
-import { lines } from './boot.ts'
 import { ROM } from './core.ts'
 
 /** The line of firmware/main.c an address in flash was compiled from, or 0. */
-export function sourceLine(pc: number) {
+export function sourceLine(lines: Uint32Array, pc: number) {
   const offset = pc - ROM
   if (offset < 0 || offset >= 0x8000) return 0
   let lo = 0,
