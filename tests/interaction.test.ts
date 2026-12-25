@@ -146,6 +146,43 @@ test('mute turns the sound off even before any has played', () => {
   assert.equal(r[M.sound], 0)
 })
 
+test('a muted graph rests once its notes ring out, and only undoes its own suspension', () => {
+  const r = new Machine().ram
+  const synth = new Synth(r) as unknown as Record<string, any>
+  const param = { setTargetAtTime() {} }
+  const node = { gain: param, frequency: param, pan: param, delayTime: param }
+  for (const name of ['master', 'bus', 'send', 'repeat', 'delay', 'mix', 'line', 'cone', 'stereo']) synth[name] = node
+  const ctx = (synth.ctx = {
+    state: 'running',
+    currentTime: 10,
+    suspend: async () => void (ctx.state = 'suspended'),
+    resume: async () => void (ctx.state = 'running'),
+  })
+  // A hidden tab or the browser suspended this one. It is not ours to wake.
+  ctx.state = 'suspended'
+  synth.schedule()
+  assert.equal(ctx.state, 'suspended')
+  ctx.state = 'running'
+  const note = {}
+  synth.oscillators.add(note)
+  // Muted, the schedule only looks after the graph, so no notes start here.
+  r[M.sound] = 0
+  const states = [0, 20, 4, 2].map((seconds, i) => {
+    if (i === 2) synth.oscillators.delete(note)
+    ctx.currentTime += seconds
+    synth.schedule()
+    return ctx.state
+  })
+  assert.deepEqual(states, ['running', 'running', 'running', 'suspended'])
+  assert.equal(synth.playing, false)
+  // A brownout keeps new notes away.
+  synth.timing.brownout = true
+  r[M.sound] = 1
+  synth.schedule()
+  assert.equal(ctx.state, 'running')
+  assert.equal(synth.playing, true)
+})
+
 test('the score can pin each bar and melodic step while other cells still follow the scene', () => {
   const machine = new Machine()
   const r = machine.ram

@@ -118,6 +118,10 @@ export class Synth {
   private cone?: BiquadFilterNode
   private stereo?: StereoPannerNode
   private bending = false
+  /** Context time when there was last something to hear or to meter. */
+  private stirred = 0
+  /** Suspended by schedule(), not by the browser or a hidden tab. */
+  private asleep = false
   private oscillators = new Set<OscillatorNode>()
   spectrum = new Uint8Array(256)
   step = 0
@@ -132,9 +136,13 @@ export class Synth {
   }
   /** Where the noise channel joins: after the tone filter, before the mix gate and amplifier. */
   get noiseInput(): AudioNode | undefined {
-    return this.mix
+    // A context can report 'running' for a moment after suspend(). Thunder
+    // started then would wait and roll when the music returns.
+    return this.asleep ? undefined : this.mix
   }
   get playing() {
+    // Waking takes a moment. It counts, or the button would offer a retry.
+    if (this.asleep) return !!this.ram[M.sound]
     return !!this.ram[M.sound] && this.ctx?.state === 'running' && this.ctx.currentTime > 0
   }
   private session(enabled: boolean) {
@@ -275,8 +283,22 @@ export class Synth {
       0.035,
     )
   }
+  /** Something is sounding, muted or not, and should ring out before the graph rests. */
+  stir() {
+    if (this.ctx) this.stirred = this.ctx.currentTime
+  }
+  private wake() {
+    this.stir()
+    if (!this.asleep) return
+    const awake = () => {
+      this.asleep = false
+    }
+    void this.ctx!.resume().then(awake, awake)
+  }
   meter(levels: Uint8Array, waveform: Uint8Array<ArrayBuffer>) {
     if (!this.analyser) return
+    // Weather moves the meter even with the music off.
+    this.wake()
     this.analyser.getByteFrequencyData(this.spectrum)
     this.speaker!.getByteTimeDomainData(waveform)
     for (let i = 0; i < levels.length; i++) {
@@ -290,7 +312,20 @@ export class Synth {
     const c = this.ctx!,
       r = this.ram,
       now = c.currentTime
-    if (c.state !== 'running') return
+    if (r[M.sound]) this.wake()
+    // While the context wakes its clock stands still, so the first notes go in now.
+    if (c.state !== 'running' && !this.playing) return
+    if (this.oscillators.size) this.stir()
+    // A muted graph still renders, so suspend it once it has nothing left to
+    // play. The longest thunder lasts 4.3 s.
+    const idle = now - this.stirred
+    if (idle > 5) {
+      this.asleep = true
+      // The clock jumps ahead once it wakes. Without this lead the first notes start late.
+      this.next = now + 0.045
+      void c.suspend().catch(() => {})
+      return
+    }
     this.updateMute()
     const closed = r[M.mode] === 1
     const cutoff = closed ? 210 : 3500 + 2500 * (r[M.world] & 3)
@@ -304,7 +339,9 @@ export class Synth {
     smooth(this.bus!.frequency, Math.min(20000, cutoff * out.tone), 0.075)
     this.layers.forEach((layer, i) => smooth(layer.gain, r[M.lead + i] / 128))
     smooth(this.send!.gain, r[M.echo] / 128)
-    smooth(this.repeat!.gain, r[M.repeat] / 300)
+    // At high feedback the echo outlasts the wait. Cut it, or the rest of it
+    // would play when the music returns.
+    smooth(this.repeat!.gain, idle > 1 ? 0 : r[M.repeat] / 300)
     smooth(this.delay!.delayTime, Math.min(1.98, delayBeats(r[M.delay]) * seconds), 0.11)
     smooth(this.mix!.gain, mixGain(r), 0.005)
     smooth(this.line!.gain, brownout ? 0 : out.volume * voltage, 0.01)

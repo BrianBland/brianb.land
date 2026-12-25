@@ -65,6 +65,7 @@ export class Ambience {
   private noise?: AudioBuffer
   private rumble?: AudioBuffer
   private time = 0
+  private rested = false
   private ram: Uint8Array
   constructor(ram: Uint8Array) {
     this.ram = ram
@@ -103,30 +104,36 @@ export class Ambience {
     // The chip takes its triggers whether or not anything can be heard.
     const fx = r[M.sfx]
     if (fx) r[M.sfx] = 0
-    if (!c || !input || c.state !== 'running') return
+    if (!c || !input || c.state !== 'running') {
+      this.rested = !!this.ctx
+      return
+    }
     if (c !== this.ctx) this.build(c, input)
     const now = c.currentTime
     this.time += dt
+    // The weather moved on while the context rested, so take it up at once.
+    const ease = this.rested ? 0 : 1
+    this.rested = false
     const hiss = r[M.hiss] / 255
-    this.rain!.gain.gain.setTargetAtTime(hiss * 0.11, now, 0.4)
-    this.rain!.filter.frequency.setTargetAtTime(2600 - hiss * 1400, now, 0.5)
+    this.rain!.gain.gain.setTargetAtTime(hiss * 0.11, now, 0.4 * ease)
+    this.rain!.filter.frequency.setTargetAtTime(2600 - hiss * 1400, now, 0.5 * ease)
     // GRAIN sets the patter: bits 0-6 how hard things land (rain is 40, hail
     // 120, snow 0), and bit 7 rings each one like a tiny bell.
     const grain = r[M.grain],
       hard = (grain & 127) / 40
-    this.patter!.gain.gain.setTargetAtTime(Math.min(1, Math.min(1, hiss * 2) * 0.55 * hard ** 0.7), now, 0.4)
+    this.patter!.gain.gain.setTargetAtTime(Math.min(1, Math.min(1, hiss * 2) * 0.55 * hard ** 0.7), now, 0.4 * ease)
     const tonal = (grain & 128) !== 0
     if (this.patter!.filter.type !== (tonal ? 'bandpass' : 'lowpass')) {
       this.patter!.filter.type = tonal ? 'bandpass' : 'lowpass'
       this.patter!.filter.Q.value = tonal ? 14 : 0.8
     }
-    this.patter!.filter.frequency.setTargetAtTime(tonal ? 2900 : 600 + (grain & 127) * 12.5, now, 0.3)
+    this.patter!.filter.frequency.setTargetAtTime(tonal ? 2900 : 600 + (grain & 127) * 12.5, now, 0.3 * ease)
     // Gusts are a few slow sines inside the chip; the filter opens as they build.
     const t = this.time
     const gust = 0.55 + 0.25 * Math.sin(t * 0.31) + 0.15 * Math.sin(t * 0.87 + 1) + 0.05 * Math.sin(t * 2.3)
     const wind = (r[M.gust] / 255) * gust
-    this.wind!.gain.gain.setTargetAtTime(wind * 0.09, now, 0.25)
-    this.wind!.filter.frequency.setTargetAtTime(240 + wind * 700, now, 0.25)
+    this.wind!.gain.gain.setTargetAtTime(wind * 0.09, now, 0.25 * ease)
+    this.wind!.filter.frequency.setTargetAtTime(240 + wind * 700, now, 0.25 * ease)
     if (fx & 0x80) this.thunder(c, (fx & 63) / 63)
     if (fx & 0x40) this.foghorn(c)
   }
