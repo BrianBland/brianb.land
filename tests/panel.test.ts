@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { bleed, fracture } from '../src/glass/cracks.ts'
+import { fracture } from '../src/glass/cracks.ts'
 import { Membrane } from '../src/glass/membrane.ts'
 import { landscape } from '../src/landscape.ts'
 test('a pressed membrane deepens under load, lags in the fluid and settles flat', () => {

@@ -416,7 +416,8 @@ test('natural weather is seasonal and never thunders in the snow', () => {
   const spells = (path: string, month: number, n: number) => {
     const m = boot(path)
     const r = m.ram
-    r[M.weather] = 5 // drifting, lightning allowed
+    r[M.weather] = 7 // drifting, in a storm, lightning allowed
+    r[M.rain] = 255
     r[M.month] = month
     r[M.hour] = 13
     const kinds = new Set<number>()
@@ -424,16 +425,16 @@ test('natural weather is seasonal and never thunders in the snow', () => {
       run(m, 1)
       const kind = (r[M.weather] >> 3) & 3
       kinds.add(kind)
-      if (kind === 1) {
-        assert.equal(r[M.weather] & 2, 0, 'no storm bit in snow')
-        assert.equal(r[M.strike], 0, 'no lightning in snow')
-      }
+      // Dry air lets each spell roll again. Any snow becomes a blizzard.
+      r[M.rainTarget] = kind === 1 ? 255 : 0
+      if (kind === 1 || r[M.rain] < 100) assert.equal(r[M.weather] & 2, 0, 'a storm ends with the rain, and snow has none')
+      if (kind === 1) assert.equal(r[M.strike], 0, 'no lightning in snow')
       r[M.strike] = 0
     }
     return kinds
   }
-  assert.ok(spells('/alpine', 1, 24).has(1), 'Alpine snows in January')
-  assert.ok(!spells('/alpine', 7, 12).has(1), 'but not in July')
+  assert.ok(spells('/alpine', 1, 6).has(1), 'Alpine snows in January')
+  assert.ok(!spells('/alpine', 7, 6).has(1), 'but not in July')
   assert.ok(!spells('/dunes', 1, 12).has(1), 'and the desert never does')
 })
 
@@ -451,18 +452,11 @@ test('the firmware rotates scenes, after the display has looked, and only while 
   assert.equal(m.ram[M.rotate] & 0x80, 0x80)
   run(m, 20)
   assert.equal(scene(), before)
-  // Whatever the bytes held, the new scene starts in range and leaves the colours alone.
-  m.ram.fill(255, M.height, M.sky + 1)
-  const colors = m.ram.slice(M.palette, M.palette + 96), hues = m.ram.slice(M.hue, M.hue + 4)
   m.ram[M.rotate] &= ~0x80
   run(m, 1)
-  assert.equal(m.ram[M.sky], 0x88)
-  assert.deepEqual(m.ram.slice(M.palette, M.palette + 96), colors)
-  assert.deepEqual(m.ram.slice(M.hue, M.hue + 4), hues)
   const world = recipes.indexOf(m.ram[M.world])
   assert.ok(world >= 0 && m.ram[M.world] !== Number(before.split(',')[0]))
   assert.deepEqual([...m.ram.subarray(M.roof, M.roof + 4)], architecture[world])
-  assert.ok(m.ram[M.height] >= 57 && m.ram[M.height] < 72 && m.ram[M.width] >= 53 && m.ram[M.width] < 77)
   // A hand on the glass holds it, and Hold means hold.
   m.ram[M.rotate] = 2
   run(m, 200)
@@ -475,4 +469,20 @@ test('the firmware rotates scenes, after the display has looked, and only while 
   m.ram[M.rotate] = 1
   run(m, 1)
   assert.equal(m.ram[M.rotate], 0x80)
+  // Always a different world at an ordinary size, whatever the last one was edited to,
+  // and the colors stay as they were.
+  const colors = () => [...m.ram.slice(M.hue, M.hue + 4), ...m.ram.slice(M.palette, M.palette + 96)]
+  const kept = colors()
+  for (let i = 0; i < 120; i++) {
+    const last = m.ram[M.world]
+    m.ram[M.height] = m.ram[M.width] = m.ram[M.sky] = 0xff
+    m.ram[M.rotate] = 0
+    run(m, 1)
+    assert.notEqual(m.ram[M.world], last)
+    assert.equal(m.ram[M.sky], 0x88)
+    assert.ok(m.ram[M.height] >= 57 && m.ram[M.height] < 72 && m.ram[M.width] >= 53 && m.ram[M.width] < 77)
+    m.ram[M.rotate] = 1
+    run(m, 1)
+  }
+  assert.deepEqual(colors(), kept)
 })
