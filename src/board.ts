@@ -16,9 +16,8 @@ const mint = '#64ffbf',
 const fonts = ' "IBM Plex Mono",monospace'
 
 export class Board {
-  background = canvas()
-  /** The background's pixels, snapped, and the frame drawn over a copy. */
-  base = new Uint32Array(0)
+  /** The background's pixels, in inks, and the frame drawn over a copy. */
+  base: Uint32Array = new Uint32Array(0)
   frame = new px.Pixels(1, 1)
   /** The touch targets in art pixels. */
   boxes: Box[] = []
@@ -129,10 +128,10 @@ export class Board {
     this.screens.height = Math.round(h * dpr) * Math.round(this.art * real)
     this.screens.style.width = style.width
     this.screens.style.height = style.height
-    this.ctx.canvas.width = this.background.width = Math.round(w * dpr)
-    this.ctx.canvas.height = this.background.height = Math.round(h * dpr)
-    const ctx = this.background.getContext('2d')!
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    const W = (this.ctx.canvas.width = Math.round(w * dpr)),
+      H = (this.ctx.canvas.height = Math.round(h * dpr))
+    // The background is drawn in memory, in art pixels, and never touches a canvas.
+    const ctx = new px.Pixels(W, H)
     const rand = random(641)
     const part = (x: number, y: number, a: number, b: number, name: string) => ({
       x: w * x,
@@ -190,28 +189,30 @@ export class Board {
     this.parts.push(speaker, crystal, regulator)
     this.traces = []
     ctx.fillStyle = '#04131a'
-    ctx.fillRect(0, 0, w, h)
+    ctx.fillRect(0, 0, W, H)
+    // Single precision, like a canvas's own scale, so halves round the same way.
+    const scale = Math.fround(dpr)
+    const flat = ([x, y]: Point): Point => [scale * x, scale * y]
     /** Draws a run of copper and returns its pixels. */
-    const line = (points: Point[], color: string, width = 1) => {
-      const pixels = px.rasterIn(ctx, points),
-        brush = px.brush(ctx, width)
-      ctx.save()
-      ctx.setTransform(1, 0, 0, 1, 0, 0)
-      px.plot(ctx, pixels, color, brush)
-      ctx.restore()
+    const line = (points: Point[], color: string, width = 1, at = flat) => {
+      const pixels = px.raster(points.map(at))
+      px.plot(ctx, pixels, color, px.brush(width * scale))
       return pixels
     }
-    const via = (x: number, y: number) => px.via(ctx, x, y)
+    const via = (x: number, y: number, at = flat) => px.via(ctx, at([x, y]))
     for (let i = 0; i < (w * h) / 600; i++) {
       const x = Math.floor((rand() * w) / 12) * 12,
         y = Math.floor((rand() * h) / 12) * 12
       ctx.fillStyle = '#23433d'
-      ctx.fillRect(Math.round(x * dpr) / dpr, Math.round(y * dpr) / dpr, 1 / dpr, 1 / dpr)
+      ctx.fillRect(Math.round(x * dpr), Math.round(y * dpr), 1, 1)
     }
     for (let i = 0; i < (w * h) / 11500; i++) {
-      ctx.save()
-      ctx.translate(Math.floor((rand() * w) / 12) * 12, Math.floor((rand() * h) / 12) * 12)
-      ctx.rotate((Math.floor(rand() * 4) * Math.PI) / 2)
+      const x0 = Math.floor((rand() * w) / 12) * 12 * scale,
+        y0 = Math.floor((rand() * h) / 12) * 12 * scale
+      const turn = (Math.floor(rand() * 4) * Math.PI) / 2,
+        cos = Math.cos(turn) * scale,
+        sin = Math.sin(turn) * scale
+      const turned = ([x, y]: Point): Point => [cos * x - sin * y + x0, sin * x + cos * y + y0]
       const a = 24 + Math.round(rand() * 9) * 12,
         b = 12 + Math.round(rand() * 5) * 12
       const color = rand() > 0.76 ? '#12413c' : '#0c2e2e'
@@ -226,15 +227,12 @@ export class Board {
           ],
           color,
           1.3,
+          turned,
         )
-        if (rand() > 0.48) via(0, t)
+        if (rand() > 0.48) via(0, t, turned)
       }
-      ctx.restore()
     }
-    ctx.save()
-    ctx.setTransform(1, 0, 0, 1, 0, 0)
-    scatter(ctx, Math.round(w * dpr), Math.round(h * dpr), 1 / dpr)
-    ctx.restore()
+    scatter(ctx, W, H, 1 / dpr)
     const memory = chips.map((_, i) => ({
       x: ram.x + ram.w * ((chipX(i) + CHIP_W / 2) / 400 - 0.5),
       y: ram.y + ram.h * ((TARGET.top + TARGET.h / 2) / 136 - 0.5),
@@ -403,11 +401,8 @@ export class Board {
       for (const y of [audio.y - audio.h / 2 - 3, speaker.y + diameter / 2 + 3]) {
         const X = Math.round((audio.x + dx) * dpr),
           Y = Math.round(y * dpr)
-        ctx.save()
-        ctx.setTransform(1, 0, 0, 1, 0, 0)
         ctx.fillStyle = '#ffe6ac'
         ctx.fillRect(X - 1, Y - 1, 2, 2)
-        ctx.restore()
       }
     }
     // The digitizer ribbon enters from the edge nearest the processor.
@@ -428,8 +423,6 @@ export class Board {
       const X = Math.round(x * dpr),
         Y = Math.round(edge * dpr),
         H = Math.round(padH * dpr)
-      ctx.save()
-      ctx.setTransform(1, 0, 0, 1, 0, 0)
       const y0 = dir > 0 ? Y : Y - H - 1
       ctx.fillStyle = '#1b292e'
       ctx.fillRect(X - 4, y0, 9, H + 1)
@@ -439,10 +432,7 @@ export class Board {
       ctx.fillRect(X - 2, y0, 5, H)
       ctx.fillStyle = '#1c1408'
       px.print(ctx, ['X', 'Y', 'P'][i], X - 1, Math.round(y0 + H / 2 - 2.5))
-      ctx.restore()
     }
-    ctx.save()
-    ctx.setTransform(1, 0, 0, 1, 0, 0)
     this.parts.forEach((p, i) => sprite(ctx, i, this.box(p), dpr))
     for (const index of [2, 3]) {
       const { x, y, w, h } = this.screen(index)
@@ -451,11 +441,10 @@ export class Board {
       ctx.fillStyle = index === 2 ? mint : blue
       ctx.fillRect(x + w - 3, y + h + 3, 3, 1)
     }
-    ctx.restore()
-    this.base = px.snap(ctx)
-    this.frame = new px.Pixels(this.background.width, this.background.height)
-    this.film.width = this.background.width
-    this.film.height = this.background.height
+    this.base = ctx.data
+    this.frame = new px.Pixels(W, H)
+    this.film.width = W
+    this.film.height = H
     this.snapped = -Infinity
     this.boxes = this.targets.map((t) => this.box(t))
     this.vignette = null

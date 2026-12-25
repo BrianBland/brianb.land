@@ -1,7 +1,7 @@
 // The board as pixel art. Everything lands on a coarse grid of art pixels,
 // in a fixed set of inks: wires go through a rasterizer that keeps 45° runs
 // exact, labels use the panel's own font or a 3 × 5 one for small print, and
-// whatever is still drawn as vectors gets snapped to the inks afterwards.
+// every fill snaps to the inks as it lands.
 import { glyph } from './display.ts'
 import type { Point } from './signals.ts'
 
@@ -19,42 +19,28 @@ const inks = [
   'ffbd69', 'fff5cb', 'ff695d', '2c1014', '44386c', '6e4c75',
 ].map((h) => [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4), 16)])
 
-let lut: Uint32Array | null = null
-/** Nearest ink for every 15-bit colour, as little-endian RGBA. */
-function table() {
-  if (lut) return lut
-  lut = new Uint32Array(32768)
-  for (let i = 0; i < 32768; i++) {
-    const r = ((i >> 10) << 3) | 4,
-      g = (((i >> 5) & 31) << 3) | 4,
-      b = ((i & 31) << 3) | 4
-    let best = 0,
-      min = Infinity
-    for (let k = 0; k < inks.length; k++) {
-      const [R, G, B] = inks[k]
-      const d = (r - R) ** 2 * 0.3 + (g - G) ** 2 * 0.59 + (b - B) ** 2 * 0.11
-      if (d < min) {
-        min = d
-        best = k
-      }
+/** Nearest ink for each 15-bit colour, as little-endian RGBA. 0 until that colour turns up. */
+const lut = new Int32Array(32768)
+function nearest(i: number) {
+  const r = ((i >> 10) << 3) | 4,
+    g = (((i >> 5) & 31) << 3) | 4,
+    b = ((i & 31) << 3) | 4
+  let best = 0,
+    min = Infinity
+  for (let k = 0; k < inks.length; k++) {
+    const [R, G, B] = inks[k]
+    const d = (r - R) ** 2 * 0.3 + (g - G) ** 2 * 0.59 + (b - B) ** 2 * 0.11
+    if (d < min) {
+      min = d
+      best = k
     }
-    const [R, G, B] = inks[best]
-    lut[i] = 0xff000000 | (B << 16) | (G << 8) | R
   }
-  return lut
+  const [R, G, B] = inks[best]
+  return (lut[i] = 0xff000000 | (B << 16) | (G << 8) | R)
 }
-
-/** Snap a canvas to the inks, and return its pixels. */
-export function snap(ctx: CanvasRenderingContext2D) {
-  const { width, height } = ctx.canvas
-  const image = ctx.getImageData(0, 0, width, height)
-  const data = new Uint32Array(image.data.buffer)
-  const t = table()
-  for (let i = 0; i < data.length; i++) {
-    const c = data[i]
-    data[i] = t[((c & 0xf8) << 7) | ((c >> 6) & 0x3e0) | ((c >> 19) & 0x1f)]
-  }
-  return data
+const snap = (r: number, g: number, b: number) => {
+  const i = ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3)
+  return lut[i] || nearest(i)
 }
 
 /** What drawing on whole pixels needs, from a canvas or from Pixels. */
@@ -121,12 +107,11 @@ export class Pixels implements Paint {
       a = this.globalAlpha
     if (x0 >= x1 || y0 >= y1 || a <= 0) return
     const d = this.data,
-      t = table(),
       r = (n >> 16) & 255,
       g = (n >> 8) & 255,
       b = n & 255
     if (a >= 1) {
-      const ink = t[((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3)]
+      const ink = snap(r, g, b)
       for (let y = y0; y < y1; y++) d.fill(ink, y * W + x0, y * W + x1)
       return
     }
@@ -140,18 +125,10 @@ export class Pixels implements Paint {
         const red = ((c & 255) * k + R) | 0,
           green = (((c >> 8) & 255) * k + G) | 0,
           blue = (((c >> 16) & 255) * k + B) | 0
-        d[i] = t[((red >> 3) << 10) | ((green >> 3) << 5) | (blue >> 3)]
+        d[i] = snap(red, green, blue)
       }
   }
 }
-
-/** Map a point through the context's transform, to device pixels. */
-function device(ctx: CanvasRenderingContext2D, x: number, y: number): Point {
-  const m = ctx.getTransform()
-  return [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f]
-}
-/** Device pixels per unit of the current transform. */
-const scale = (ctx: CanvasRenderingContext2D) => Math.hypot(ctx.getTransform().a, ctx.getTransform().b)
 
 /**
  * Rasterize a polyline already in device pixels. Straight runs stay straight
@@ -217,12 +194,7 @@ export function raster(points: Point[]): Int16Array {
   return Int16Array.from(out)
 }
 
-/** A polyline in the context's coordinates, rasterized to device pixels. */
-export function rasterIn(ctx: CanvasRenderingContext2D, points: Point[]) {
-  return raster(points.map(([x, y]) => device(ctx, x, y)))
-}
-
-/** Plot rasterized pixels with a square brush, ignoring the transform. */
+/** Plot rasterized pixels with a square brush. */
 export function plot(ctx: Paint, pixels: Int16Array, color: string, brush = 1, open?: Uint8Array) {
   ctx.save()
   ctx.fillStyle = color
@@ -232,9 +204,9 @@ export function plot(ctx: Paint, pixels: Int16Array, color: string, brush = 1, o
   ctx.restore()
 }
 
-/** A stroke width in the context's units, as an odd brush in device pixels. */
-export function brush(ctx: CanvasRenderingContext2D, width: number) {
-  const n = Math.max(1, Math.round(width * scale(ctx)))
+/** A stroke width in device pixels, as an odd brush. */
+export function brush(width: number) {
+  const n = Math.max(1, Math.round(width))
   return n > 1 && n % 2 === 0 ? n + 1 : n
 }
 
@@ -258,10 +230,9 @@ export function dash(
 }
 
 /** A via: a ring of four pixels round a dark drill hole. */
-export function via(ctx: CanvasRenderingContext2D, x: number, y: number) {
-  const [X, Y] = device(ctx, x, y).map(Math.round)
+export function via(ctx: Paint, at: Point) {
+  const [X, Y] = at.map(Math.round)
   ctx.save()
-  ctx.setTransform(1, 0, 0, 1, 0, 0)
   ctx.fillStyle = '#49786d'
   ctx.fillRect(X - 1, Y, 3, 1)
   ctx.fillRect(X, Y - 1, 1, 3)
