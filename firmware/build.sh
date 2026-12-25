@@ -1,6 +1,7 @@
 #!/bin/sh
 # Builds the BB-32E firmware into src/boot.ts: a reset stub for RAM and the
-# program for flash. Needs clang and ld.lld with the RISC-V target.
+# program for flash. Its line table goes in src/lines.ts, which the page loads
+# later. Needs clang and ld.lld with the RISC-V target.
 set -eu
 cd "$(dirname "$0")"
 temp=$(mktemp -d)
@@ -29,9 +30,11 @@ const array = (name, bytes) =>
   `export const ${name} = new Uint8Array([\n` +
   bytes.toString('hex').match(/.{1,32}/g).map((l) => '  ' + l.match(/../g).map((h) => '0x' + h).join(', ') + ',').join('\n') +
   '\n])\n'
-writeFileSync('../src/boot.ts', '// Generated from firmware/*.c by firmware/build.sh. Do not edit.\n' +
+const note = '// Generated from firmware/*.c by firmware/build.sh. Do not edit.\n'
+writeFileSync('../src/boot.ts', note +
   '/** Reset stub, copied to RAM at $0000. */\n' + array('boot', reset) +
-  '/** Program code, mapped at $10000. */\n' + array('flash', flash) +
+  '/** Program code, mapped at $10000. */\n' + array('flash', flash))
+writeFileSync('../src/lines.ts', note +
   '/** Source lines of main.c by flash offset: (offset << 16) | line, sorted. */\n' +
   'export const lines = new Uint32Array([\n' + lines.map((v) => '0x' + (v >>> 0).toString(16)).join(',').replace(/(([^,]*,){12})/g, '$1\n') + '\n])\n')
 console.log(`reset ${reset.length} B, flash ${flash.length} B, ${lines.length} line entries`)

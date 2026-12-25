@@ -19,7 +19,6 @@ import { entries, REPO } from './content/pages.ts'
 import { STORE, ENTRY_SIZE } from './content/store.ts'
 import { ROM } from './core.ts'
 import { sourceLine, functionAt } from './source.ts'
-import firmware from '../firmware/main.c?raw'
 import './inspector.css'
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
@@ -32,7 +31,6 @@ const text = (el: HTMLElement, s: string) => {
   if (el.textContent !== s) el.textContent = s
 }
 const editors = [4, 0, 1, 2, 3, 3, 3, 5, 6, 7, 8, 9]
-const sourceLines = firmware.split('\n')
 /** Console registers, as the firmware sees them. */
 const consoleRegisters: [string, number][] = [
   ['Columns', M.cols],
@@ -146,6 +144,8 @@ export class Inspector {
   buffer = ''
   pad: 'address' | 'byte' | null = null
   sequence = new Sequencer()
+  /** The CPU's source view, loaded when the board first shows. */
+  listing?: typeof import('./listing.ts')
   get bank(): Bank | undefined {
     if (this.tab === 7) return 'clock'
     if (this.tab === 8) return 'power'
@@ -349,6 +349,9 @@ export class Inspector {
     return this.color
   }
   back() {
+    // Until it loads the source view is just a link. If it fails the next back()
+    // tries again, though Chromium won't refetch until the page reloads.
+    if (!this.listing) import('./listing.ts').then((m) => (this.listing = m), () => {})
     this.root.classList.remove('inspect')
     this.root.scrollTop = 0
     this.machine.ram[M.view] = 0
@@ -686,11 +689,12 @@ export class Inspector {
       })
       each('.registers b', (el, i) => text(el, hex(m.reg(i), 8)))
       // The C line the program counter came from, with a little context.
-      const line = sourceLine(m.pc)
+      const listing = this.listing
+      const line = listing && sourceLine(listing.lines, m.pc)
       if (line && $('source').dataset.line !== String(line)) {
         $('source').dataset.line = String(line)
         const first = Math.max(1, line - 5)
-        $('source').innerHTML = sourceLines
+        $('source').innerHTML = listing.source
           .slice(first - 1, first + 10)
           .map((code, i) => {
             const n = first + i
@@ -699,7 +703,7 @@ export class Inspector {
           })
           .join('\n')
         const label = $<HTMLAnchorElement>('sourceLabel')
-        text(label, 'firmware/main.c:' + line + '  ·  ' + functionAt(sourceLines, line) + '()')
+        text(label, 'firmware/main.c:' + line + '  ·  ' + functionAt(listing.source, line) + '()')
         label.href = REPO + '/blob/main/firmware/main.c#L' + line
       }
     }
