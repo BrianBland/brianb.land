@@ -431,7 +431,7 @@ export class Display {
     ctx.save()
     ctx.scale(s, s)
     this.daySky(ctx, day)
-    aurora(ctx, this.pixels.width, this.pixels.height, day, this.sky, ink, speed)
+    aurora(ctx, this.pixels.width, this.pixels.height, day, this.horizon, ink, speed)
     windows(ctx, this.extras.sites, day, ink, Math.floor(this.pixels.height * 0.79), this.minutes)
     ctx.restore()
     sky(ctx, w, h, s, speed, ram[M.world], ink, dark, day.hour, this.sky)
