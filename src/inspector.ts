@@ -276,6 +276,9 @@ export class Inspector {
         return
       }
       if (e.target instanceof HTMLInputElement) return
+      // A focused button still answers Enter and Space, unless a line is being typed.
+      const pressing = (e.key === 'Enter' || e.key === ' ') && e.target instanceof HTMLButtonElement
+      if (pressing && !machine.ram[M.edit]) return
       // The console tab types into the console itself.
       const typed =
         e.key.length === 1 && /^[ -~]$/.test(e.key)
