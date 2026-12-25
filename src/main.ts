@@ -117,7 +117,7 @@ window.addEventListener('resize', resize)
 new ResizeObserver(resize).observe(screen.parentElement!)
 // Navigation. The firmware owns the address bar; the browser's history and
 // the plain HTML copy of the page follow what it commits.
-const running = () => !board.signals.stall && !inspector.paused && !machine.fault && r[M.mode] === 0
+const running = () => cpu() && r[M.mode] === 0
 terminal.request(location.protocol.startsWith('http') ? location.pathname : '/')
 window.addEventListener('popstate', () => {
   terminal.request(location.pathname, true)
@@ -141,6 +141,8 @@ terminal.onPage = (page, path) => {
   // The readable copy is for screen readers; keyboards use the console.
   for (const a of text.querySelectorAll('a')) a.tabIndex = -1
   display.hover = -1
+  // The new page may want another grid: ask for it now, not when it is first drawn.
+  display.layout()
 }
 text.addEventListener('click', (e) => {
   const a = e.target instanceof Element && e.target.closest('a')

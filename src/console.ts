@@ -26,7 +26,7 @@ export class Console {
   private missing = false
   /** Set while answering a history traversal, so it is not pushed again. */
   traversing = false
-  /** True while running the CPU inside a user gesture, when a new tab may open. */
+  /** True while answering a key press or a click, when audio may start. */
   private gesture = false
   /** A device entry: 'hardware', 'shuffle', 'music' or 'mute'. */
   onDevice?: (action: string, gesture: boolean) => void
@@ -55,16 +55,24 @@ export class Console {
     r[M.events] |= Event.click
   }
   /**
-   * Runs the CPU until it has taken the pending input, so a link that opens
-   * a new tab does so inside the user's gesture where popups are allowed.
+   * Runs the CPU until it has taken the pending input and is waiting again, so
+   * the next frame shows a finished page, and a link that opens a new tab does
+   * so inside the user's gesture, where popups are allowed. A program that
+   * never waits is cut off.
    */
   pump(running: boolean) {
-    const r = this.machine.ram
-    if (running)
-      for (let i = 0; i < 24 && (r[M.events] || r[M.keyRead] !== r[M.keyWrite]); i++) this.machine.frame()
+    const { machine } = this,
+      r = machine.ram
+    let slices = running ? 24 : 0
+    const run = () => {
+      for (; slices && (r[M.events] || r[M.keyRead] !== r[M.keyWrite] || !machine.waiting); slices--) machine.frame()
+    }
+    run()
     this.gesture = true
     this.service()
     this.gesture = false
+    // A page it opened may have changed the text grid.
+    run()
   }
   /** Act on the firmware's output latch. */
   service() {
@@ -79,7 +87,7 @@ export class Console {
       // Mail links hand off to the mail app and leave the page where it is.
       if (e?.kind === 'external')
         if (e.body.startsWith('mailto:')) location.href = e.body
-        else if (this.gesture) window.open(e.body, '_blank', 'noopener')
+        else if (this.path) window.open(e.body, '_blank', 'noopener')
         else location.replace(e.body)
     }
     if (out & Out.hardware) this.onDevice?.(entries[r[M.outArg]]?.body ?? 'hardware', this.gesture)

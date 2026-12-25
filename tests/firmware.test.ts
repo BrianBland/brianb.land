@@ -487,3 +487,28 @@ test('the firmware rotates scenes, after the display has looked, and only while 
   }
   assert.deepEqual(colors(), kept)
 })
+
+test('a key press ends with the page it opened finished, within its share of the CPU', async () => {
+  Object.assign(globalThis, { location: { protocol: 'file:' }, document: {} })
+  const { Console } = await import('../src/console.ts')
+  const m = boot(),
+    r = m.ram,
+    c = new Console(m)
+  // Pages have more rows than home, as on the panel.
+  c.onPage = () => {
+    r[M.rows] = r[M.pageView] ? 13 : 6
+    r[M.events] |= Event.resize
+  }
+  const settled = (what: string) => assert.ok(m.waiting && !r[M.events] && r[M.keyRead] === r[M.keyWrite], what)
+  for (const e of entries.filter((e) => e.kind === 'page')) {
+    c.request(e.path)
+    c.pump(true)
+    settled(e.path)
+  }
+  // The longest walk there is: Tab backwards to the last link in the listing.
+  c.request('/ls')
+  c.pump(true)
+  c.key(Key.backTab)
+  c.pump(true)
+  settled('/ls, last link')
+})
