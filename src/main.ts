@@ -359,6 +359,7 @@ function animate(ms: number) {
     machine.consoleRevision++
   }
   // SND's noise channel, and lightning the firmware has called.
+  if (r[M.sfx]) synth.stir()
   ambience.update(synth.ctx, synth.noiseInput, dt)
   if (r[M.strike]) {
     display.rain.strike()
