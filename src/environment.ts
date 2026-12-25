@@ -260,28 +260,42 @@ export function daySky(
   }
 }
 
+/** The aurora's light over black, which screen leaves alone. */
+let veil: HTMLCanvasElement | undefined
 /**
  * Aurora, drawn into the sky only, in panel cells. It hangs in curtains that
- * ripple through the night.
+ * ripple through the night. They are over a thousand slivers of light, slow
+ * to draw one by one, so they're worked out in memory and laid on in one
+ * stroke.
  */
-export function aurora(ctx: CanvasRenderingContext2D, w: number, h: number, d: Daylight, sky: Path2D, ink: string[], time: number) {
+export function aurora(ctx: CanvasRenderingContext2D, w: number, h: number, d: Daylight, horizon: Uint16Array, ink: string[], time: number) {
   const night = Math.max(0, 1 - d.light / 0.6) * (1 - d.rain) * (1 - 0.6 * d.fog)
   if (!d.aurora || night < 0.02) return
-  ctx.save()
-  ctx.clip(sky)
-  ctx.globalCompositeOperation = 'screen'
-  ctx.fillStyle = ink[20]
+  // The longest curtain, hung from the lowest point, reaches 0.44 of the way down.
+  const image = new ImageData(w, Math.ceil(h * 0.44) + 1),
+    light = image.data
+  new Uint32Array(light.buffer).fill(0xff000000)
+  const tint = ink[20].match(/\d+/g)!.map(Number)
   for (let x = 0; x < w; x++) {
     const wave = 0.5 + 0.5 * Math.sin(x * 0.045 + time * 0.35) * Math.sin(x * 0.013 - time * 0.21 + 1)
     const top = h * (0.05 + 0.05 * Math.sin(x * 0.03 + time * 0.2))
     const length = h * (0.12 + 0.22 * wave)
     // Bright at the hem, fading upward, in a few dithered steps.
     for (let k = 0; k < 6; k++) {
-      ctx.globalAlpha = night * wave * 0.65 * (1 - k / 6) ** 1.5
+      const alpha = night * wave * 0.65 * (1 - k / 6) ** 1.5
       const y = Math.round(top + length * (1 - (k + 1) / 6))
-      ctx.fillRect(x, y, 1, Math.max(1, Math.round(length / 6)))
+      const end = Math.min(horizon[x], y + Math.max(1, Math.round(length / 6)))
+      for (let j = y; j < end; j++)
+        for (let c = 0, o = (j * w + x) * 4; c < 3; c++, o++) light[o] += tint[c] * alpha * (1 - light[o] / 255)
     }
   }
+  veil ??= document.createElement('canvas')
+  veil.width = w
+  veil.height = image.height
+  veil.getContext('2d', { willReadFrequently: true })!.putImageData(image, 0, 0)
+  ctx.save()
+  ctx.globalCompositeOperation = 'screen'
+  ctx.drawImage(veil, 0, 0)
   ctx.restore()
 }
 
