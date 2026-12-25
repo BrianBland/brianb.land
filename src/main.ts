@@ -104,7 +104,7 @@ function resize() {
   contact.cancel()
   glass.resize(display.resize(w, h, dpr))
   const style = getComputedStyle(screen.parentElement!)
-  board.layout(
+  board.resize(
     w,
     h,
     parseFloat(style.getPropertyValue('--safe-top')) || 0,
@@ -116,6 +116,10 @@ function resize() {
 resize()
 window.addEventListener('resize', resize)
 new ResizeObserver(resize).observe(screen.parentElement!)
+// It takes a few presses or a typed command to break the glass. Have the board
+// ready by then, but let the first press draw its own frame before the layout.
+for (const type of ['pointerdown', 'keydown'])
+  window.addEventListener(type, () => setTimeout(() => board.prepare(), 50))
 // Navigation. The firmware owns the address bar; the browser's history and
 // the plain HTML copy of the page follow what it commits.
 const running = () => !board.signals.stall && !inspector.paused && !machine.fault && r[M.mode] === 0
@@ -384,6 +388,7 @@ function animate(ms: number) {
     if (screen.style.filter !== filter) screen.style.filter = boardEl.style.filter = filter
     // The board shows through holes in the glass and once it gives way.
     if (mode !== 0 || glass.holes) {
+      board.prepare()
       board.frozen = inspector.paused
       synth.meter(board.levels, board.waveform)
       board.draw(time, still)

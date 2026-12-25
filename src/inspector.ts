@@ -331,6 +331,7 @@ export class Inspector {
   }
   place() {
     if (this.view !== -1) return
+    this.board.prepare()
     $('targets').innerHTML = this.board.targets
       .map(
         ({ x, y, w, h, name }, i) =>

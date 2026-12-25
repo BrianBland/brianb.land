@@ -8,7 +8,7 @@ import { chips, chipX, CHIP_W } from './memory.ts'
 import { measure, print, raster, type Paint } from './pixel.ts'
 import type { Point } from './signals.ts'
 
-type C = CanvasRenderingContext2D
+type C = Paint
 /** A part's rectangle in art pixels. */
 export type Box = { x: number; y: number; w: number; h: number }
 
