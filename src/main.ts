@@ -37,10 +37,13 @@ const text = $('text'),
   address = $<HTMLInputElement>('address')
 const audio = $('audio')
 const audioLabel = audio.querySelector('span')!
+/** Whether music was playing before the latest press, which can start it by unlocking audio. */
+let played = false
 for (const type of ['pointerdown', 'touchstart', 'touchend', 'click'])
   window.addEventListener(
     type,
     (e) => {
+      if (type === 'pointerdown') played = synth.playing
       if (e instanceof PointerEvent && e.pointerType === 'touch' && type === 'pointerdown') return
       if (!(e.target instanceof Element && e.target.closest('#audio, #music'))) synth.unlock()
     },
@@ -235,8 +238,9 @@ screen.addEventListener('pointerup', (e) => {
     // The status corner is the firmware's; a halted CPU doesn't answer it.
     const action = cpu() ? statusAt(x, y) : undefined
     if (!action) return
-    if (action === 'music') music()
-    else if (action === 'shuffle') shuffle()
+    if (action === 'music') {
+      if (synth.playing === played) music()
+    } else if (action === 'shuffle') shuffle()
     else timelapse()
   } else if (overPrompt(x, y)) {
     // Bring up a keyboard on touch screens.
