@@ -637,10 +637,10 @@ export class Display {
     const top = page
       ? Math.round(Math.max(3, Math.round(Math.min(this.frame.width, this.frame.height) * 0.035)) * scale)
       : Math.round(h * 0.402 - 4.5 * px)
+    if (left < 0) left = Math.round(2 * s)
     // Show the end of a line too long for the panel.
     const visible = Math.max(1, Math.floor((w - left - 17 * px) / (8 * px)))
     const first = Math.max(0, Math.min(caret, length) - visible + 1, length - visible)
-    if (left < 0) left = Math.round(2 * s)
     g.prompt = {
       x: left / scale,
       y: top / scale,
