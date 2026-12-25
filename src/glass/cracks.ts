@@ -1,7 +1,6 @@
 import { random } from '../landscape.ts'
 
-const randomValue = random(7321)
-const table = Float32Array.from({ length: 65536 }, randomValue)
+const table = new Float32Array(65536).map(random(7321))
 const sample = (n: number) => table[(Math.imul(n, 4241) ^ (n >>> 5)) & 65535]
 
 export type Point = [number, number]
