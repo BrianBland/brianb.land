@@ -8,6 +8,7 @@
     "firmware": "firmware/build.sh",
     "preview": "vite preview",
     "serve": "node scripts/serve.mjs",
+    "look": "node scripts/look.mjs",
     "deploy": "npm run build && npx wrangler deploy",
     "test": "node --experimental-strip-types --test tests/*.test.ts",
     "standalone": "npm run build && node scripts/standalone.mjs"
@@ -16,6 +17,7 @@
     "@fontsource/ibm-plex-mono": "^5.3.2"
   },
   "devDependencies": {
+    "playwright-core": "1.63.0",
     "typescript": "^7.1.2",
     "vite": "^8.0.0"
   }
