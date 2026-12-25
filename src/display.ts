@@ -434,7 +434,7 @@ export class Display {
     aurora(ctx, this.pixels.width, this.pixels.height, day, this.sky, ink, speed)
     windows(ctx, this.extras.sites, day, ink, Math.floor(this.pixels.height * 0.79), this.minutes)
     ctx.restore()
-    sky(ctx, w, h, s, speed, ram[M.world], ink, dark, day.hour, this.sky)
+    sky(ctx, w, h, s, speed, ram[M.world], ink, dark, day.hour, this.horizon)
     weather(ctx, w, h, s, speed, ram, ink)
     for (const [x, y, a, b] of lights) {
       const shine = Math.max(0, Math.sin(speed * (1 + a * 2) + b * 24))

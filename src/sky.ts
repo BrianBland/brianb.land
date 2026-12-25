@@ -1,4 +1,5 @@
 import { random } from './landscape.ts'
+import { skyPath } from './environment.ts'
 
 const rng = random(773)
 const flakes = Array.from({ length: 290 }, () => [rng(), rng(), rng(), rng()])
@@ -118,8 +119,8 @@ export function sky(
   /** 1 at night, 0 by day. */
   dark: number,
   hour: number,
-  /** The sky above the hills, in LCD cells. */
-  clip: Path2D,
+  /** The row where the hills start in each LCD column. */
+  horizon: Uint16Array,
 ) {
   ctx.save()
   if (flags & 4) curtains(ctx, w, h, pitch, time, ink, dark)
@@ -130,11 +131,20 @@ export function sky(
     const ring = (flags & 3) === 1
     const x = w * (0.15 + 0.7 * ((moonHour - 6) / 12)),
       y = h * (0.62 - 0.5 * rise)
-    ctx.save()
-    ctx.scale(pitch, pitch)
-    ctx.clip(clip)
-    ctx.scale(1 / pitch, 1 / pitch)
     const radius = Math.max(2, Math.round((Math.min(w, h) * (ring ? 0.088 : 0.036)) / pitch))
+    ctx.save()
+    // Clipping to the hills is slow, so clip only while one reaches into the
+    // glow, the widest thing drawn here, and only to the columns under it.
+    const reach = radius * 3,
+      from = Math.max(0, Math.floor(x / pitch - reach))
+    const hills = horizon.subarray(from, Math.ceil(x / pitch + reach))
+    if (hills.some((top) => top < y / pitch + reach)) {
+      ctx.scale(pitch, pitch)
+      ctx.translate(from, 0)
+      ctx.clip(skyPath(hills))
+      ctx.translate(-from, 0)
+      ctx.scale(1 / pitch, 1 / pitch)
+    }
     ctx.save()
     ctx.translate(x, y)
     ctx.scale(pitch, pitch)
