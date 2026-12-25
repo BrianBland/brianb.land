@@ -153,7 +153,6 @@ export class Core {
     const pc = this.pc
     const trap = () => {
       this.fault = 'Trap at $' + hex(pc, 4)
-      this.waiting = true
     }
     const w = this.fetch(pc)
     if (w === null) return trap()

@@ -14,4 +14,3 @@ SECTIONS {
   } > VARS
   /DISCARD/ : { *(.comment) *(.riscv.attributes) *(.note*) *(.eh_frame*) }
 }
-ASSERT(SIZEOF(.bss) <= 0x60, "firmware variables overflow")

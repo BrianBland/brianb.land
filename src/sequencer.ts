@@ -23,7 +23,8 @@ export const sequencerMarkup = `<div class="sequencer">
   </div>
 </div>`
 
-function label(el: Element, value: string) {
+/** Set an element's text, only when it changed. */
+export function text(el: Element, value: string) {
   if (el.textContent !== value) el.textContent = value
 }
 function selected(el: HTMLElement, on: boolean) {
@@ -61,7 +62,7 @@ export class Sequencer {
       step = r[M.beat] & 7
     const edit = score(r, this.bar * 8 + this.step)
     const active = score(r, bar * 8 + step)
-    label(
+    text(
       root.querySelector('#playing')!,
       playing
         ? '▶ Bar ' +
@@ -74,14 +75,14 @@ export class Sequencer {
     )
     const loop = root.querySelector<HTMLElement>('#loopBar')!
     selected(loop, !!r[M.loop])
-    label(loop, (r[M.loop] ? 'Looping ' : 'Loop bar ') + (this.bar + 1))
-    label(
+    text(loop, (r[M.loop] ? 'Looping ' : 'Loop bar ') + (this.bar + 1))
+    text(
       root.querySelector('#chordLabel')!,
       'Bar ' + (this.bar + 1) + ' · ' + chordNames[edit.chordIndex],
     )
     const value = r[this.address]
     const note = edit.play ? pitchName(edit.note) : 'Rest'
-    label(
+    text(
       root.querySelector('#editPosition')!,
       'Edit · Bar ' +
         (this.bar + 1) +
@@ -95,12 +96,12 @@ export class Sequencer {
       const bars = kind === 'bar'
       root.querySelectorAll<HTMLElement>('[data-' + kind + ']').forEach((el, i) => {
         const cell = score(r, bars ? i * 8 : this.bar * 8 + i)
-        const text = bars ? chordNames[cell.chordIndex] : cell.play ? pitchName(cell.note) : '–'
-        label(el.querySelector('b')!, text)
+        const shown = bars ? chordNames[cell.chordIndex] : cell.play ? pitchName(cell.note) : '–'
+        text(el.querySelector('b')!, shown)
         selected(el, i === (bars ? this.bar : this.step))
         el.classList.toggle('playhead', playing && (bars ? bar === i : bar === this.bar && step === i))
         el.classList.toggle('pinned', !!r[bars ? M.harmony + i : cellAddress(this.bar, i)])
-        const name = (bars ? 'Bar ' : 'Step ') + (i + 1) + ', ' + (text === '–' ? 'Rest' : text)
+        const name = (bars ? 'Bar ' : 'Step ') + (i + 1) + ', ' + (shown === '–' ? 'Rest' : shown)
         if (el.getAttribute('aria-label') !== name) el.setAttribute('aria-label', name)
       })
     }
@@ -108,7 +109,7 @@ export class Sequencer {
       .querySelectorAll<HTMLElement>('[data-chord]')
       .forEach((el, i) => selected(el, i === r[M.harmony + this.bar] % 7))
     root.querySelectorAll<HTMLElement>('[data-note]').forEach((el, i) => {
-      if (i > 0 && i < rest) label(el, noteName(edit.chord, i - 1))
+      if (i > 0 && i < rest) text(el, noteName(edit.chord, i - 1))
       selected(el, value === i || (value >= 36 && el.textContent === note))
     })
   }

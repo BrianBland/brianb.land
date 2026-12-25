@@ -40,20 +40,17 @@ const fringe = [
 /** Device pixels of offset per encoded shard unit. See Cracks.render. */
 export const SHARD_SCALE = 255 / 20
 
-type Textures = Record<'frame' | 'membrane' | 'faults' | 'cracks' | 'bleed', WebGLTexture>
-
 export class Compositor {
   canvas: HTMLCanvasElement
   gl: WebGL2RenderingContext | null
   private ctx2d: CanvasRenderingContext2D | null = null
-  private textures?: Textures
   private uniforms: Record<string, WebGLUniformLocation | null> = {}
   private membraneSize = [0, 0]
   private uploaded = -1
-  private cracksOn = false
-  private bleedOn = false
   private membraneLive = false
   private frameSize = [0, 0]
+  /** The browser took the context away and gave it back empty. */
+  onRestore?: () => void
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas
@@ -69,7 +66,7 @@ export class Compositor {
     if (!this.gl) this.ctx2d = canvas.getContext('2d')
     canvas.addEventListener('webglcontextlost', (e) => e.preventDefault())
     canvas.addEventListener('webglcontextrestored', () => {
-      if (this.gl) this.setup(this.gl)
+      if (this.gl && this.setup(this.gl)) this.onRestore?.()
     })
   }
 
@@ -99,15 +96,12 @@ export class Compositor {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter)
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
-      return t
     }
-    this.textures = {
-      frame: texture(0, gl.NEAREST),
-      membrane: texture(1, gl.LINEAR),
-      faults: texture(2, gl.NEAREST),
-      cracks: texture(3, gl.LINEAR),
-      bleed: texture(4, gl.LINEAR),
-    }
+    texture(0, gl.NEAREST) // frame
+    texture(1, gl.LINEAR) // membrane
+    texture(2, gl.NEAREST) // faults
+    texture(3, gl.LINEAR) // cracks
+    texture(4, gl.LINEAR) // bleed
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
     // Every sampler needs storage even before it is first used.
     for (const [unit, internal, format, type, data] of [
@@ -120,6 +114,7 @@ export class Compositor {
       gl.texImage2D(gl.TEXTURE_2D, 0, internal, 1, 1, 0, format, type, data)
     }
     this.membraneSize = [1, 1]
+    this.frameSize = [0, 0]
     const count = gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS)
     for (let i = 0; i < count; i++) {
       const name = gl.getActiveUniform(program, i)!.name.replace(/\[0\]$/, '')
@@ -133,42 +128,36 @@ export class Compositor {
     return true
   }
 
-  get accelerated() {
-    return !!this.gl
-  }
-
   resize(width: number, height: number) {
     if (this.canvas.width !== width) this.canvas.width = width
     if (this.canvas.height !== height) this.canvas.height = height
   }
 
-  /** Crack map at device resolution, or null to clear it. */
-  cracks(image: HTMLCanvasElement | null) {
-    this.cracksOn = !!image
+  /** Crack map at device resolution. */
+  cracks(image: HTMLCanvasElement) {
     const gl = this.gl
-    if (!gl || !image) return
+    if (!gl) return
     gl.activeTexture(gl.TEXTURE3)
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, image)
   }
 
-  /** Ink arrival times for a collapse, or null to clear them. */
-  bleed(field: Float32Array | null, w = 0, h = 0) {
-    this.bleedOn = !!field
+  /** Ink arrival times for a collapse. */
+  bleed(field: Float32Array, w: number, h: number) {
     const gl = this.gl
-    if (!gl || !field) return
+    if (!gl) return
     gl.activeTexture(gl.TEXTURE4)
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, w, h, 0, gl.RED, gl.FLOAT, field)
   }
 
   render(f: Frame) {
     const gl = this.gl
-    if (!gl || !this.textures) return this.fallback(f)
+    if (!gl) return this.fallback(f)
     const u = this.uniforms
     const { width, height } = this.canvas
     const m = f.membrane
     // Calm glass shows nothing but the picture through the emitters, and
     // the shader takes a short way through.
-    const calm = !m.active && !this.cracksOn && !f.severed && !f.stuck.length && (f.mode === 0 || (f.mode === 1 && !this.bleedOn))
+    const calm = !m.active && !f.severed && f.mode === 0
     gl.viewport(0, 0, width, height)
     // The picture lives in memory: hand WebGL its bytes, which skips the
     // conversions an upload straight from a canvas goes through.
@@ -200,8 +189,8 @@ export class Compositor {
     // Compensate for the dark matrix between emitters, short of clipping.
     gl.uniform1f(u.uGain, f.layout & 1 ? 2.9 : 3.3)
     gl.uniform1f(u.uScar, f.severed ? 1 : 0)
-    gl.uniform1f(u.uCrackOn, this.cracksOn ? 1 : 0)
-    gl.uniform1i(u.uMode, this.bleedOn || f.mode !== 1 ? f.mode : 0)
+    gl.uniform1f(u.uCrackOn, f.severed ? 1 : 0)
+    gl.uniform1i(u.uMode, f.mode)
     gl.uniform1f(u.uFront, f.front)
     gl.uniform1f(u.uRelease, f.release)
     gl.uniform1f(u.uWave, f.wave)

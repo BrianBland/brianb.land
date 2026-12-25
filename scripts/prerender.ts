@@ -2,12 +2,11 @@
 // from a plain static host and reads well without JavaScript.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { entries } from '../src/content/pages.ts'
-import { prerender } from '../src/content/html.ts'
+import { esc, prerender } from '../src/content/html.ts'
 import { iconSvg, iconPng, iconIco } from './icon.ts'
 
 const shell = readFileSync('dist/index.html', 'utf8')
 if (!shell.includes('<!--page-->')) throw new Error('dist/index.html has no page slot')
-const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
 entries.forEach((e, i) => {
   // Secret paths exist only in flash: a direct load boots the machine from 404.html.
   if (e.secret) return

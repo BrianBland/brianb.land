@@ -69,7 +69,6 @@ static void frame(void) {
 
 // ---------------------------------------------------------------- navigation
 
-/** The address line for the current request: host name, then path. */
 /** The address line for the current request: host name, then path. Home is "/". */
 static void address(void) {
   u8 n = length(HOSTNAME);
@@ -195,8 +194,6 @@ static void navigate(void) {
   open(lookup(REQUEST));
   // A device or link address loaded on its own still needs a page under it.
   if (!opened) {
-    REQUEST[0] = '/';
-    REQUEST[1] = 0;
     open(0);
   }
 }
@@ -360,7 +357,7 @@ static void hop(u8 forward) {
 }
 
 static void key(u8 k) {
-  u8 n = length(LINE), b = base();
+  u8 n, b = base();
   if (EDIT && (k == K_DOWN || k == K_TAB || k == K_RIGHT)) EDIT = 0;
   switch (k) {
   case K_TAB:
@@ -375,8 +372,6 @@ static void key(u8 k) {
     // Cancel an edit, then go home.
     if (EDIT) EDIT = 0;
     else if (PAGE) {
-      REQUEST[0] = '/';
-      REQUEST[1] = 0;
       open(0);
     } else focus(0xff);
     return;
@@ -482,8 +477,6 @@ static void typer(void) {
     // leaves you at home, like a shell shrugging off a typo.
     else if (PAGE == STORE[1] && ++idle > 150) {
       idle = 0;
-      REQUEST[0] = '/';
-      REQUEST[1] = 0;
       open(0);
       hurry = 0;
     }
@@ -538,12 +531,6 @@ static u8 toward(u8 v, u8 to) { return v < to ? v + 1 : v > to ? v - 1 : v; }
 static u8 thunder_wait, thunder_far;
 static u16 horn;
 
-/**
- * Slow drift between clear spells, showers and fog banks, and the sound of
- * it: the firmware sets the sound chip's noise beds from the weather, picks
- * when lightning strikes and fires the thunder once its sound has had time
- * to arrive.
- */
 static u8 night(void) { return HOUR < 6 || HOUR >= 20; }
 
 // How likely a cold world is to snow in each month, out of 256. Harbor gets
@@ -585,6 +572,12 @@ static void spell(void) {
   WEATHER = w;
 }
 
+/**
+ * Slow drift between clear spells, showers and fog banks, and the sound of
+ * it: the firmware sets the sound chip's noise beds from the weather, picks
+ * when lightning strikes and fires the thunder once its sound has had time
+ * to arrive.
+ */
 static void weather(void) {
   if ((WEATHER & W_DRIFT) && ++weather_clock >= 1800) {
     weather_clock = 0;
@@ -708,13 +701,10 @@ static void icon(void) {
 
 int main(void) {
   wait = 9;
-  SEL = pick = 0xff;
   horn = 420;
   icon_draw();
   // The host normally asks for a path before the first frame.
   if (!(EVENTS & EV_NAVIGATE)) {
-    REQUEST[0] = '/';
-    REQUEST[1] = 0;
     open(0);
   }
   for (;;) {

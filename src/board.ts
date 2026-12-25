@@ -7,7 +7,7 @@ import { Timing } from './timing.ts'
 import { Feedback } from './feedback.ts'
 import { ports, Signals, wire, type Point, type Trace } from './signals.ts'
 import * as px from './pixel.ts'
-import { cap, scatter, screenBox, sprite, type Box } from './sprites.ts'
+import { cap, scatter, sprite, type Box } from './sprites.ts'
 export type Part = { x: number; y: number; w: number; h: number; name: string }
 
 const mint = '#64ffbf',
@@ -72,22 +72,17 @@ export class Board {
    * The two previews are tiny real screens: sharp, at device resolution,
    * on a canvas laid over the board.
    */
-  screens: HTMLCanvasElement | null = null
+  screens = canvas()
   /** Device pixels per CSS pixel of the screen itself. */
   screenDpr = 1
   constructor(machine: Machine, ctx: CanvasRenderingContext2D, display: Display) {
     this.display = display
-    this.monitor.width = 480
-    this.monitor.height = 260
     this.ctx = ctx
     this.machine = machine
     this.feedback = new Feedback(machine)
-    if (ctx.canvas.isConnected) {
-      this.screens = canvas()
-      this.screens.id = 'boardScreens'
-      this.screens.setAttribute('aria-hidden', 'true')
-      ctx.canvas.after(this.screens)
-    }
+    this.screens.id = 'boardScreens'
+    this.screens.setAttribute('aria-hidden', 'true')
+    ctx.canvas.after(this.screens)
   }
 
   /** A part's rectangle in art pixels. */
@@ -97,11 +92,11 @@ export class Board {
       y = Math.round((p.y - p.h / 2) * k)
     return { x, y, w: Math.round((p.x + p.w / 2) * k) - x, h: Math.round((p.y + p.h / 2) * k) - y }
   }
-  /** The image area of a display module, and its label strip, in art pixels. */
+  /** The image area of a display module, above its label strip, in art pixels. */
   screen(index: number) {
     const b = this.box(this.parts[index])
     const inset = Math.max(3, Math.round(Math.max(6, this.parts[index].w * 0.044) * this.dpr))
-    return { ...screenBox(b, inset, 7), b }
+    return { x: b.x + inset, y: b.y + inset, w: b.w - inset * 2, h: b.h - inset * 2 - 7 }
   }
   /** Where a memory chip's LEDs land, in art pixels. */
   ledGrid(chip: number) {
@@ -128,14 +123,12 @@ export class Board {
     style.width = Math.round(w * dpr) * this.art + 'px'
     style.height = Math.round(h * dpr) * this.art + 'px'
     style.imageRendering = 'pixelated'
-    if (this.screens) {
-      // Whole device pixels per art pixel on the overlay, too.
-      const real = (this.screenDpr = Math.max(1, Math.round(this.art * window.devicePixelRatio)) / this.art)
-      this.screens.width = Math.round(w * dpr) * Math.round(this.art * real)
-      this.screens.height = Math.round(h * dpr) * Math.round(this.art * real)
-      this.screens.style.width = style.width
-      this.screens.style.height = style.height
-    }
+    // Whole device pixels per art pixel on the overlay, too.
+    const real = (this.screenDpr = Math.max(1, Math.round(this.art * window.devicePixelRatio)) / this.art)
+    this.screens.width = Math.round(w * dpr) * Math.round(this.art * real)
+    this.screens.height = Math.round(h * dpr) * Math.round(this.art * real)
+    this.screens.style.width = style.width
+    this.screens.style.height = style.height
     this.ctx.canvas.width = this.background.width = Math.round(w * dpr)
     this.ctx.canvas.height = this.background.height = Math.round(h * dpr)
     const ctx = this.background.getContext('2d')!
@@ -200,8 +193,12 @@ export class Board {
     ctx.fillRect(0, 0, w, h)
     /** Draws a run of copper and returns its pixels. */
     const line = (points: Point[], color: string, width = 1) => {
-      const pixels = px.rasterIn(ctx, points)
-      px.plot(ctx, pixels, color, px.brush(ctx, width))
+      const pixels = px.rasterIn(ctx, points),
+        brush = px.brush(ctx, width)
+      ctx.save()
+      ctx.setTransform(1, 0, 0, 1, 0, 0)
+      px.plot(ctx, pixels, color, brush)
+      ctx.restore()
       return pixels
     }
     const via = (x: number, y: number) => px.via(ctx, x, y)
@@ -538,7 +535,6 @@ export class Board {
       px.frame(f, this.box(focus))
     }
     this.signals.highlight(f, this.boxes)
-    ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.putImageData(f.image, 0, 0)
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0)
     // Then, on the canvas, what isn't pixel art: shading, which would band
@@ -549,14 +545,12 @@ export class Board {
     const a = m.analog
     if (a[F.modX] || a[F.modY] || a[F.modP]) this.inputProbe(r, a)
     this.signals.draw(ctx, still)
-    const o = this.screens?.getContext('2d')
-    if (o && this.screens) {
-      // The tag prints at screen A's dot pitch: half an art pixel.
-      const scale = this.art * this.screenDpr,
-        unit = Math.max(2, Math.round(scale / 2))
-      const { width, height } = this.screens
-      this.signals.tag(o, Math.floor(width / unit), Math.floor(height / unit), (scale * this.dpr) / unit, unit)
-    }
+    // The tag prints at screen A's dot pitch: half an art pixel.
+    const scale = this.art * this.screenDpr,
+      unit = Math.max(2, Math.round(scale / 2))
+    const { width, height } = this.screens
+    const o = this.screens.getContext('2d')!
+    this.signals.tag(o, Math.floor(width / unit), Math.floor(height / unit), (scale * this.dpr) / unit, unit)
   }
 
   private shade(ctx: CanvasRenderingContext2D, w: number, h: number) {
@@ -686,23 +680,16 @@ export class Board {
   }
 
   /**
-   * The two display modules. A small copy goes into the board itself, for
-   * the camera that feeds buffer B; a sharp one, at the screen's own
-   * resolution, goes on the overlay, like a real screen set into the art.
-   */
-  /**
    * The two display modules. A sharp copy, at the screen's own resolution,
    * goes on the overlay, like a real screen set into the art, but only when
    * something on it moved. When the camera is about to look, a small copy
    * goes into the board itself, so it feeds buffer B.
    */
   private previews(still: boolean, time: number, now: number) {
-    const o = this.screens?.getContext('2d') ?? null
-    if (o && this.screens) {
-      const board = this.ctx.canvas.style
-      if (this.screens.style.transform !== board.transform) this.screens.style.transform = board.transform
-      if (this.screens.style.filter !== board.filter) this.screens.style.filter = board.filter
-    }
+    const o = this.screens.getContext('2d')!
+    const board = this.ctx.canvas.style
+    if (this.screens.style.transform !== board.transform) this.screens.style.transform = board.transform
+    if (this.screens.style.filter !== board.filter) this.screens.style.filter = board.filter
     // The scene is the dearest thing on the board to draw, and a screen
     // this small reads as well at 15 frames a second.
     const [mw, mh] = this.portrait ? [260, 480] : [480, 260]
@@ -734,11 +721,11 @@ export class Board {
     }
     const tag = this.signals.clock < this.signals.captionUntil
     const moving = !still && (this.signals.lights[5] > 0 || this.feedback.strength > 0)
-    const dirty = !!o && (fresh || this.stale || moving || tag || this.tagged || this.feedback.previous !== this.shown)
+    const dirty = fresh || this.stale || moving || tag || this.tagged || this.feedback.previous !== this.shown
     this.shown = this.feedback.previous
     this.tagged = tag
     this.stale = false
-    if (o && dirty) {
+    if (dirty) {
       o.setTransform(1, 0, 0, 1, 0, 0)
       o.clearRect(0, 0, o.canvas.width, o.canvas.height)
     }
@@ -781,7 +768,7 @@ export class Board {
         c.restore()
       }
       if (film) paint(film, x, y, w, h, true, index === 2 ? this.snapshot : this.mirror)
-      if (o && dirty) {
+      if (dirty) {
         // A sharp screen. A gets a dot pitch of about half an art pixel, so
         // it reads as a little LCD; B is already coarse. Scanlines follow
         // the dot rows.

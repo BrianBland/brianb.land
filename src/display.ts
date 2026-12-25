@@ -112,8 +112,7 @@ export const canvas = () => document.createElement('canvas')
  * glass as one small upload.
  */
 export const memory = (c: HTMLCanvasElement) => c.getContext('2d', { willReadFrequently: true })!
-// Store just the installed glyphs so the sound chip can map a full
-// eight-bar score into the address space below the font.
+// Only the installed glyphs: the font has $0700 to $0AFF to itself.
 export const fontChars = Object.keys(glyphs).sort().join('')
 export function initFont(r: Uint8Array) {
   for (let i = 0; i < fontChars.length; i++) r.set(glyphs[fontChars[i]], M.font + i * 9)
@@ -127,8 +126,6 @@ export type TextGrid = {
   y: number
   cols: number
   rows: number
-  /** Font pixels per LCD cell. */
-  units: number
   /** Per-row shift in LCD cells: home centres each line of its menu. */
   indent: number[]
   /** The address line, for taps that open the keyboard. */
@@ -151,18 +148,15 @@ export class Display {
   skyByte = -1
   brush = new Repaint()
   painted = false
-  age = 0
   /** CSS size of the panel. */
   w = 0
   h = 0
   dpr = 1
-  /** Device pixels per LCD cell. */
-  pitch = 1
   /** LCD cells per font pixel. */
   units = 1
   frame = canvas()
   frameContext = memory(this.frame)
-  grid: TextGrid = { x: 0, y: 0, cols: 1, rows: 1, units: 1, indent: [], prompt: { x: 0, y: 0, w: 0, h: 0 }, status: [] }
+  grid: TextGrid = { x: 0, y: 0, cols: 1, rows: 1, indent: [], prompt: { x: 0, y: 0, w: 0, h: 0 }, status: [] }
   /** The link under the pointer, as an index into the link table, or -1. */
   hover = -1
   /** Local time shown in the corner of text pages. */
@@ -214,7 +208,6 @@ export class Display {
     while (Math.ceil(dw / pitch) * Math.ceil(dh / pitch) > budget) pitch++
     const fw = Math.ceil(dw / pitch),
       fh = Math.ceil(dh / pitch)
-    this.pitch = pitch
     this.dpr = dpr
     if (this.pixels.width !== fw || this.pixels.height !== fh) {
       this.pixels.width = this.base.width = this.frame.width = fw
@@ -240,9 +233,9 @@ export class Display {
   refresh() {
     const r = this.machine.ram
     const { width: w, height: h } = this.pixels
-    const g = memory(this.pixels)
-    const data = g.createImageData(w, h)
-    this.palette.set(gradeForDay(gradedPalette(r), this.day ?? daylight(r)))
+    const ctx = memory(this.base)
+    const data = ctx.createImageData(w, h)
+    this.palette.set(gradeForDay(gradedPalette(r), this.day!))
     this.ink = cssColors(this.palette)
     this.inks++
     for (let i = 0; i < w * h; i++) {
@@ -252,24 +245,17 @@ export class Display {
       data.data[i * 4 + 2] = this.palette[src + 2]
       data.data[i * 4 + 3] = 255
     }
-    g.putImageData(data, 0, 0)
-    this.layers(w, h)
-    const ctx = memory(this.base)
-    ctx.imageSmoothingEnabled = false
-    const { width: bw, height: bh } = this.base
-    ctx.clearRect(0, 0, bw, bh)
-    ctx.drawImage(this.pixels, 0, 0)
-    const shade = ctx.createLinearGradient(0, 0, 0, bh)
+    ctx.putImageData(data, 0, 0)
+    const shade = ctx.createLinearGradient(0, 0, 0, h)
     shade.addColorStop(0, '#00050c52')
     shade.addColorStop(0.32, '#00000000')
     shade.addColorStop(0.8, '#00000000')
     shade.addColorStop(1, '#01070ded')
     ctx.fillStyle = shade
-    ctx.fillRect(0, 0, bw, bh)
-    const base = new Uint32Array(ctx.getImageData(0, 0, bw, bh).data.buffer)
-    this.bits = this.bits && this.bits.sky.length === base.length ? { ...this.bits, base } : null
-    this.scene.width = bw
-    this.scene.height = bh
+    ctx.fillRect(0, 0, w, h)
+    this.layers(w, h, new Uint32Array(ctx.getImageData(0, 0, w, h).data.buffer))
+    this.scene.width = w
+    this.scene.height = h
     this.spun = -1
     this.lit = ''
     this.dirty = false
@@ -277,16 +263,14 @@ export class Display {
   }
 
   /** Separates the stars from the sky they were drawn on. */
-  private layers(w: number, h: number) {
-    const { sky, cover } = this.extras
-    this.bits = null
-    if (!sky || !cover) return
+  private layers(w: number, h: number, base: Uint32Array) {
+    const { sky, cover } = this.extras as Required<Extras>
     const video = this.machine.ram.subarray(M.video, M.icon)
     const colour = (index: number) => {
       const a = (index & 31) * 3
       return 0xff000000 | (this.palette[a + 2] << 16) | (this.palette[a + 1] << 8) | this.palette[a]
     }
-    const bits = { base: new Uint32Array(0), sky: new Uint32Array(w * h), stars: new Uint32Array(w * h) }
+    const bits = { base, sky: new Uint32Array(w * h), stars: new Uint32Array(w * h) }
     for (let i = 0; i < w * h; i++) {
       if (cover[i]) continue
       bits.sky[i] = colour(sky[i])
@@ -300,18 +284,13 @@ export class Display {
     this.spun = spin
     const { width: pw, height: ph } = this.scene
     const c = memory(this.scene)
-    const bits = this.bits
-    if (!bits || !bits.base.length) {
-      c.clearRect(0, 0, pw, ph)
-      c.drawImage(this.base, 0, 0)
-      return
-    }
+    const bits = this.bits!
     const image = new ImageData(pw, ph)
     const out = new Uint32Array(image.data.buffer)
     out.set(bits.base)
     for (let x = 0; x < pw; x++) {
       const from = (((x - spin) % pw) + pw) % pw
-      for (let y = 0, top = Math.min(ph, this.horizon[x] ?? 0); y < top; y++) {
+      for (let y = 0, top = this.horizon[x]; y < top; y++) {
         const star = bits.stars[y * pw + from]
         out[y * pw + x] = star >>> 24 ? star : bits.sky[y * pw + x]
       }
@@ -337,7 +316,7 @@ export class Display {
         c.height = ph
         return memory(c)
       }) as [CanvasRenderingContext2D, CanvasRenderingContext2D, CanvasRenderingContext2D]
-      daySky(layers, pw, ph, 1, day, this.sky, this.ink)
+      daySky(layers, pw, ph, day, this.sky, this.ink)
     }
     // At night there is no daylight to lay on.
     if (this.dark) return
@@ -429,7 +408,7 @@ export class Display {
         while (y < ph && !cover[y * pw + x]) y++
         this.horizon[x] = y
       }
-      this.sky = skyPath(this.horizon, 1)
+      this.sky = skyPath(this.horizon)
       this.dirty = true
     }
     // A halted CPU stops reading the RTC: the sun and stars hold where they were.
@@ -440,32 +419,31 @@ export class Display {
       this.dirty = true
     }
     if (this.dirty || this.revision !== this.machine.videoRevision) this.refresh()
-    const r = this.machine.ram,
-      ink = this.ink
+    const ink = this.ink
     // The stars turn with the hour, westward across the sky.
     const spin = Math.floor((((day.hour / 24) * 2.5) % 1) * this.pixels.width)
     if (spin !== this.spun) this.compose(spin)
     ctx.imageSmoothingEnabled = false
     ctx.drawImage(this.scene, 0, 0, w, h)
-    const s = Math.sqrt((w * h) / (this.pixels.width * this.pixels.height))
+    const s = w / this.pixels.width
     const speed = still ? 0 : time
     const dark = 1 - day.light
     ctx.save()
-    ctx.scale(w / this.pixels.width, h / this.pixels.height)
+    ctx.scale(s, s)
     this.daySky(ctx, day)
     aurora(ctx, this.pixels.width, this.pixels.height, day, this.sky, ink, speed)
-    windows(ctx, this.extras.sites, day, 1, ink, Math.floor(this.pixels.height * 0.79), this.minutes)
+    windows(ctx, this.extras.sites, day, ink, Math.floor(this.pixels.height * 0.79), this.minutes)
     ctx.restore()
-    sky(ctx, w, h, s, speed, r[M.world], ink, dark, day.hour, this.sky, w / this.pixels.width)
-    weather(ctx, w, h, s, speed, r, ink)
+    sky(ctx, w, h, s, speed, ram[M.world], ink, dark, day.hour, this.sky)
+    weather(ctx, w, h, s, speed, ram, ink)
     for (const [x, y, a, b] of lights) {
       const shine = Math.max(0, Math.sin(speed * (1 + a * 2) + b * 24))
       ctx.globalAlpha = shine * 0.8
       ctx.fillStyle = ink[19]
       if (a < 0.56) {
-        ctx.globalAlpha = Math.min(1, (ctx.globalAlpha * (r[M.sky] >> 4)) / 8) * dark
+        ctx.globalAlpha = Math.min(1, (ctx.globalAlpha * (ram[M.sky] >> 4)) / 8) * dark
         ctx.fillRect(x * w, y * h * 0.57, s * 0.68, s * 0.68)
-      } else if (r[M.world] & 128) {
+      } else if (ram[M.world] & 128) {
         ctx.fillStyle = ink[11]
         ctx.fillRect(
           w * (0.26 + 0.47 * x) + s * Math.floor(2 * Math.cos(speed + b * 55)),
@@ -486,7 +464,7 @@ export class Display {
     }
     if (!still && dark > 0.6 && day.rain < 0.2) {
       const meteor = (speed + 1.7) % 10
-      if (meteor < 1.25 && r[M.sky] >> 4) streak(meteor, w * 0.74, h * 0.12, 28)
+      if (meteor < 1.25 && ram[M.sky] >> 4) streak(meteor, w * 0.74, h * 0.12, 28)
       if (day.meteors)
         for (let k = 0; k < 6; k++) {
           const clock = speed * 0.8 + k * 1.37
@@ -513,7 +491,7 @@ export class Display {
     let hash = 2166136261
     for (let i = M.terminal, end = M.font + fontChars.length * 9; i < end; i++) hash = Math.imul(hash ^ r[i], 16777619)
     for (let i = M.screen, end = M.screen + SCREEN_SIZE; i < end; i++) hash = Math.imul(hash ^ r[i], 16777619)
-    const light = this.day && this.day.light > 0.05 ? this.day.light.toFixed(3) : 0
+    const light = this.day!.light > 0.05 ? this.day!.light.toFixed(3) : 0
     const key = [hash, r[M.cursor], r[M.timelapse], r[M.auto], this.hover, this.music, this.clock, s, still, this.units, this.inks, light].join()
     const size = w + 'x' + h
     let cache = this.texts.get(size)
@@ -545,7 +523,6 @@ export class Display {
     let cols: number, rows: number, x: number, y: number
     if (page) {
       y = margin + 9 + Math.round(LEADING * 0.9)
-      x = margin
       cols = Math.floor((w - 2 * margin + 1) / ADVANCE)
       rows = Math.floor((h - y - margin) / LEADING)
       cols = Math.min(cols, 72)
@@ -557,7 +534,7 @@ export class Display {
       y = Math.round(h * 0.402 + 4.5 * this.units + 9 * this.units)
     }
     cols = Math.max(8, cols)
-    rows = Math.max(1, Math.min(rows, Math.floor(SCREEN_SIZE / cols), 255))
+    rows = Math.max(1, Math.min(rows, Math.floor(SCREEN_SIZE / cols)))
     if (r[M.cols] !== cols || r[M.rows] !== rows) {
       r[M.cols] = cols
       r[M.rows] = rows
@@ -567,7 +544,6 @@ export class Display {
     grid.cols = cols
     grid.rows = rows
     grid.y = y
-    grid.units = 1
     if (page) {
       grid.x = x
       grid.indent = []
@@ -622,7 +598,6 @@ export class Display {
     const page = r[M.pageView] !== 0
     const accent = ink[r[M.tint] & 31]
     const g = this.grid
-    const scale = w / this.frame.width
     const length = Math.min(r[M.length], LINE_MAX)
     const line = Array.from(r.subarray(M.terminal, M.terminal + length))
     const caret = Math.min(length, r[M.caret])
@@ -632,18 +607,18 @@ export class Display {
     if (!page && room(Math.max(11, length), units) > w * 0.92) units = 1
     const px = units * s
     let left = page
-      ? Math.round(g.x * scale)
+      ? Math.round(g.x * s)
       : Math.round((w - room(Math.max(11, length), units)) / 2)
     const top = page
-      ? Math.round(Math.max(3, Math.round(Math.min(this.frame.width, this.frame.height) * 0.035)) * scale)
+      ? Math.round(Math.max(3, Math.round(Math.min(this.frame.width, this.frame.height) * 0.035)) * s)
       : Math.round(h * 0.402 - 4.5 * px)
+    if (left < 0) left = Math.round(2 * s)
     // Show the end of a line too long for the panel.
     const visible = Math.max(1, Math.floor((w - left - 17 * px) / (8 * px)))
     const first = Math.max(0, Math.min(caret, length) - visible + 1, length - visible)
-    if (left < 0) left = Math.round(2 * s)
     g.prompt = {
-      x: left / scale,
-      y: top / scale,
+      x: left / s,
+      y: top / s,
       w: (11 + 8 * Math.min(visible, Math.max(11, length)) + 6) * units,
       h: 9 * units,
     }
@@ -651,9 +626,9 @@ export class Display {
     // By day the home text needs shade to stay legible: the terminal colours
     // of the warmer scenes sit close to their skies. It spans the address
     // line and the menu beneath it.
-    const day = this.day
-    if (!page && day && day.light > 0.05) {
-      const bottom = (g.y + Math.min(g.rows, r[M.total]) * LEADING) * scale
+    const day = this.day!
+    if (!page && day.light > 0.05) {
+      const bottom = (g.y + Math.min(g.rows, r[M.total]) * LEADING) * s
       const cy = (top + bottom) / 2
       const shade = ctx.createRadialGradient(w / 2, cy, 0, w / 2, cy, w * 0.42)
       shade.addColorStop(0, `rgba(2,8,14,${0.8 * day.light})`)
@@ -702,9 +677,8 @@ export class Display {
       // Text grid at one LCD cell per font pixel.
       const cols = r[M.cols],
         rows = Math.min(r[M.rows], r[M.total])
-      if (cols !== g.cols) return
-      const tx = g.x * scale,
-        ty = g.y * scale
+      const tx = g.x * s,
+        ty = g.y * s
       const at = (col: number, row: number) =>
         [tx + (col * ADVANCE + (g.indent[row] ?? 0)) * s, ty + row * LEADING * s] as const
       // Body text is the terminal's own ink, so each scene's console reads as one colour.
@@ -764,17 +738,17 @@ export class Display {
         [this.clock + chevrons, 'clock', ink[fast ? 13 : page ? 11 : 9]],
       ]
       const width = items.reduce((n, [t]) => n + t.length * 8 + 8, -8)
-      const margin = Math.max(3, Math.round(Math.min(this.frame.width, this.frame.height) * 0.035)) * scale
-      let cx = w - (page ? g.x * scale : margin) - (width - 2) * s
+      const margin = Math.max(3, Math.round(Math.min(this.frame.width, this.frame.height) * 0.035)) * s
+      let cx = w - (page ? g.x * s : margin) - (width - 2) * s
       const cy = page ? top : margin
       g.status = []
       // On narrow pages the address line wins: the clock goes first, then the icons.
       const room = !page || cx > left + (11 + 8 * Math.min(visible, length) + 14) * px
       const shown = room ? items : items.slice(0, 2)
-      if (!room) cx = w - g.x * scale - 22 * s
+      if (!room) cx = w - g.x * s - 22 * s
       if (!page || cx > left + (11 + 8 * Math.min(visible, length) + 6) * px)
         for (const [text, action, color] of shown) {
-          g.status.push({ x: cx / scale - 3, y: cy / scale - 3, w: text.length * 8 + 4, h: 15, action })
+          g.status.push({ x: cx / s - 3, y: cy / s - 3, w: text.length * 8 + 4, h: 15, action })
           ctx.fillStyle = ctx.shadowColor = color
           ctx.beginPath()
           for (let j = 0; j < text.length; j++) this.glyph(ctx, text.charCodeAt(j), cx + j * 8 * s, cy, s)

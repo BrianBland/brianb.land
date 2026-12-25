@@ -4,6 +4,7 @@ import { F, M, Machine } from '../src/machine.ts'
 import { Timing, supply } from '../src/timing.ts'
 import { Sequencer } from '../src/sequencer.ts'
 import { initFont, fontChars } from '../src/display.ts'
+import { recipes } from '../src/landscape.ts'
 import { boardPoint, Circuit, inputSample } from '../src/interference.ts'
 import { Signals, wire, nearest, ports } from '../src/signals.ts'
 import { cellAddress, score, Synth, output, mixGain, noteName } from '../src/audio.ts'
@@ -57,7 +58,7 @@ test('a live trace changes a real seed byte and carries the pulse through the co
   contact.advance(0.36)
   assert.equal(signals.lights[5], 1)
 })
-test('scene, seed, arpeggio mask and tempo drive the synth', () => {
+test('scene, seed and arpeggio mask drive the score', () => {
   const r = new Machine().ram
   const phrase = () => Array.from({ length: 8 }, (_, step) => score(r, step))
   const first = phrase()
@@ -69,8 +70,6 @@ test('scene, seed, arpeggio mask and tempo drive the synth', () => {
   )
   r[M.world] ^= 1
   assert.notDeepEqual(score(r, 0).chord, first[0].chord)
-  r[M.tempo] += 20
-  assert.ok(score(r, 0).beat < first[0].beat)
   r[M.pattern] = 0x81
   assert.deepEqual(
     phrase().map((s) => s.play),
@@ -140,6 +139,13 @@ test('the play control retries a suspended audio context without clearing the so
   assert.equal(synth.playing, true)
 })
 
+test('mute turns the sound off even before any has played', () => {
+  const r = new Machine().ram
+  assert.equal(r[M.sound], 1)
+  new Synth(r).mute()
+  assert.equal(r[M.sound], 0)
+})
+
 test('the score can pin each bar and melodic step while other cells still follow the scene', () => {
   const machine = new Machine()
   const r = machine.ram
@@ -148,21 +154,21 @@ test('the score can pin each bar and melodic step while other cells still follow
   machine.write(M.melody, 8)
   assert.equal(score(r, 0).chordIndex, 4)
   assert.equal(score(r, 0).note, 76)
-  assert.equal(score(r, 64).voice, 7)
+  assert.equal(score(r, 64).note, 76)
   const other = score(r, 8).chordIndex
-  machine.setScene(2, 92)
+  r.set([recipes[2], 92], M.world)
   assert.notEqual(score(r, 8).chordIndex, other)
   assert.equal(score(r, 0).note, 76)
   assert.equal(r[cellAddress(1, 0)], 0)
   r[M.lead] = 0
   r[M.mixGate] = 0
-  machine.resetMusic()
+  machine.resetChip()
   assert.equal(r[M.lead], 128)
   assert.equal(r[M.mixGate], 255)
   assert.equal(r[M.seed], 92)
   assert.equal(r[M.harmony], 0)
   assert.equal(r[M.melody], 0)
-  machine.setScene(0, 0)
+  r.set([recipes[0], 0], M.world)
   assert.deepEqual(score(r, 0), original)
 })
 
@@ -306,13 +312,8 @@ test('the regulator trace preserves dips across recovery and ages them out in re
   assert.ok(timing.railTrace.every((v) => v === 1))
 })
 
-test('a touch on a memory chip lands on the LED beneath it', async () => {
-  const { led, rows } = await import('../src/memory.ts')
-  assert.deepEqual(led(0, 0, 0), { row: 0, col: 0 })
-  assert.deepEqual(led(4, 0.999, 0.999), { row: 7, col: 7 })
-  const middle = led(2, 0.5, 0.59)
-  assert.ok(middle.row >= 2 && middle.row <= 5 && middle.col >= 3 && middle.col <= 4)
-  // RTC shows the time, then the date. RAM shows the firmware's variables.
+test('RTC shows the time then the date, and RAM the firmware variables', async () => {
+  const { rows } = await import('../src/memory.ts')
   assert.deepEqual(rows(4), [M.hour, M.minute, M.second, M.timelapse, M.day, M.month, M.year, M.weekday])
   assert.equal(rows(3)[0], M.variables)
 })

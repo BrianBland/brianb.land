@@ -1,8 +1,8 @@
 import { gradedPalette } from '../src/palette.ts'
-import { landscape, architecture } from '../src/landscape.ts'
+import { landscape, architecture, recipes } from '../src/landscape.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { F, M, Machine, PROBE, REGS, title, recipes, COLS, cString, worlds } from '../src/machine.ts'
+import { F, M, Machine, PROBE, REGS, title, COLS, cString, worlds } from '../src/machine.ts'
 import { Clock } from '../src/environment.ts'
 
 const line = (m: Machine) => cString(m.ram, M.terminal)
@@ -10,6 +10,11 @@ const run = (m: Machine, frames: number) => {
   for (let i = 0; i < frames; i++) m.frame()
 }
 
+/** Runs one instruction at the program counter. */
+const exec = (m: Machine, word: number) => {
+  m.bus.setUint32(m.pc, word, true)
+  m.step()
+}
 test('boot firmware types the address and blinks after it', () => {
   const m = new Machine(),
     r = m.ram
@@ -84,22 +89,18 @@ test('the line is retyped like a person would: walk, backspace, type', () => {
 })
 test('RV32E executes signed arithmetic and traps reserved registers and invalid instructions', () => {
   const m = new Machine()
-  const run = (word: number) => {
-    m.bus.setUint32(m.pc, word, true)
-    m.step()
-  }
-  run(0xfff00513) // addi a0, zero, -1
-  run(0x00155593) // srli a1, a0, 1
-  run(0x40155613) // srai a2, a0, 1
+  exec(m, 0xfff00513) // addi a0, zero, -1
+  exec(m, 0x00155593) // srli a1, a0, 1
+  exec(m, 0x40155613) // srai a2, a0, 1
   assert.equal(m.reg(10), -1)
   assert.equal(m.reg(11), 0x7fffffff)
   assert.equal(m.reg(12), -1)
-  run(0x00000813) // x16 is unavailable
+  exec(m, 0x00000813) // x16 is unavailable
   assert.ok(m.fault)
   const pc = m.pc
-  run(0)
+  exec(m, 0)
   assert.equal(m.pc, pc)
-  run(0x00100013) // addi zero, zero, 1
+  exec(m, 0x00100013) // addi zero, zero, 1
   assert.equal(m.reg(0), 0)
   assert.equal(m.fault, '')
 })
@@ -125,7 +126,7 @@ test('a scene bit changes the rendered palette without rewriting the source colo
   }
 })
 
-test('hue bytes are scene-local and the shared palette survives rerolls', () => {
+test('hue bytes are scene-local and the palette is shared', () => {
   const m = new Machine(),
     r = m.ram
   const original = recipes.map((_, i) => gradedPalette(r, i))
@@ -140,12 +141,9 @@ test('hue bytes are scene-local and the shared palette survives rerolls', () => 
   }
   m.write(M.palette + 18, 215)
   for (let i = 0; i < 4; i++) {
-    m.setScene(i, 42)
+    m.write(M.world, recipes[i])
     assert.notDeepEqual(gradedPalette(r).slice(18, 21), original[i].slice(18, 21))
   }
-  m.reroll()
-  assert.equal(r[M.palette + 18], 215)
-  assert.equal(r[M.hue + 1], 42)
   m.resetColors()
   assert.deepEqual(gradedPalette(r, 1), original[1])
 })
@@ -166,10 +164,6 @@ test('architecture registers raise buildings only where the scene asks for them'
   const { cover } = sites(2)
   assert.equal(cover![0], 0)
   assert.equal(cover![(h - 1) * w + w / 2], 1)
-  // A scene change loads that scene's architecture.
-  const m = new Machine()
-  m.setScene(3, 1)
-  assert.deepEqual(Array.from(m.ram.subarray(M.roof, M.roof + 4)), architecture[3])
 })
 
 test('a timelapse runs the clock fast, stopping keeps its time, and FF rejoins the wall clock', () => {
@@ -190,12 +184,8 @@ test('a timelapse runs the clock fast, stopping keeps its time, and FF rejoins t
 
 test('registers and faults sit off the bus, where only the debugger reaches them', () => {
   const m = new Machine()
-  const run = (word: number) => {
-    m.bus.setUint32(m.pc, word, true)
-    m.step()
-  }
   const ram = m.ram.slice()
-  run(0x05500513) // addi a0, zero, 0x55
+  exec(m, 0x05500513) // addi a0, zero, 0x55
   assert.equal(m.reg(10), 0x55)
   assert.equal(m.peek(REGS + 40), 0x55)
   m.poke(REGS + 40, 0x66)
@@ -205,8 +195,8 @@ test('registers and faults sit off the bus, where only the debugger reaches them
   // Nothing above but the instruction words landed in RAM.
   const changed = [...m.ram.keys()].filter((i) => m.ram[i] !== ram[i])
   assert.ok(changed.every((i) => i >= M.code && i < M.code + 0x100), String(changed))
-  run(0x000205b7) // lui a1, 0x20: the register window
-  run(0x00a5a023) // sw a0, 0(a1)
+  exec(m, 0x000205b7) // lui a1, 0x20: the register window
+  exec(m, 0x00a5a023) // sw a0, 0(a1)
   assert.match(m.fault, /Trap/)
 })
 
@@ -221,12 +211,7 @@ test('a sagging rail flips bits in what the display and SND read, and nowhere el
   for (let i = 0; i < 50; i++) m.sag(1, 0.1, rng)
   const changed = [...m.ram.keys()].filter((i) => m.ram[i] !== before[i])
   const within = (i: number, a: number, b: number) => i >= a && i < b
-  assert.ok(changed.some((i) => within(i, M.video, M.icon)))
-  assert.ok(changed.some((i) => within(i, M.screen, M.screen + 0x500)))
-  assert.ok(changed.some((i) => within(i, M.terminal, M.terminal + 12)))
-  for (const [a, b] of [[M.font, M.screen], [M.palette, M.palette + 96], [M.icon, M.mirror]])
-    assert.ok(changed.some((i) => within(i, a, b)))
   const regions = [[M.lead, M.hiss], [M.video, M.icon], [M.screen, M.screen + 0x500], [M.terminal, M.terminal + 12], [M.font, M.screen], [M.palette, M.palette + 96], [M.icon, M.mirror]]
   assert.ok(changed.every((i) => regions.some(([a, b]) => within(i, a, b))))
-  assert.ok(changed.some((i) => within(i, M.lead, M.hiss)))
+  for (const [a, b] of regions) assert.ok(changed.some((i) => within(i, a, b)))
 })

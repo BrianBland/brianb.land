@@ -54,7 +54,6 @@ export function snap(ctx: CanvasRenderingContext2D) {
     const c = data[i]
     data[i] = t[((c & 0xf8) << 7) | ((c >> 6) & 0x3e0) | ((c >> 19) & 0x1f)]
   }
-  ctx.putImageData(image, 0, 0)
   return data
 }
 
@@ -62,22 +61,17 @@ export function snap(ctx: CanvasRenderingContext2D) {
 export type Paint = {
   fillStyle: string | CanvasGradient | CanvasPattern
   globalAlpha: number
-  shadowBlur: number
-  shadowColor: string
   fillRect(x: number, y: number, w: number, h: number): void
   save(): void
   restore(): void
-  setTransform(a: number, b: number, c: number, d: number, e: number, f: number): void
 }
 
 const colours = new Map<string, number>()
-/** '#rgb', '#rrggbb' or '#rrggbbaa' as 0xAARRGGBB. */
+/** '#rrggbb' as 0xRRGGBB. */
 function parse(colour: string) {
   let n = colours.get(colour)
   if (n !== undefined) return n
-  let hex = colour.slice(1)
-  if (hex.length === 3) hex = [...hex].map((c) => c + c).join('')
-  n = (hex.length === 8 ? parseInt(hex.slice(6), 16) : 255) * 0x1000000 + parseInt(hex.slice(0, 6), 16)
+  n = parseInt(colour.slice(1), 16)
   colours.set(colour, n)
   return n
 }
@@ -91,10 +85,8 @@ export class Pixels implements Paint {
   image: ImageData
   data: Uint32Array
   globalAlpha = 1
-  shadowBlur = 0
-  shadowColor = ''
   private style = '#000000'
-  private rgba = 0xff000000
+  private rgb = 0
   private stack: [string, number][] = []
   readonly width: number
   readonly height: number
@@ -110,7 +102,7 @@ export class Pixels implements Paint {
   set fillStyle(colour: string | CanvasGradient | CanvasPattern) {
     if (typeof colour !== 'string' || colour === this.style) return
     this.style = colour
-    this.rgba = parse(colour)
+    this.rgb = parse(colour)
   }
   save() {
     this.stack.push([this.style, this.globalAlpha])
@@ -119,15 +111,14 @@ export class Pixels implements Paint {
     const top = this.stack.pop()
     if (top) [this.fillStyle, this.globalAlpha] = top
   }
-  setTransform() {}
   fillRect(x: number, y: number, w: number, h: number) {
     const W = this.width
     const x0 = Math.max(0, Math.round(x)),
       y0 = Math.max(0, Math.round(y)),
       x1 = Math.min(W, Math.round(x + w)),
       y1 = Math.min(this.height, Math.round(y + h))
-    const n = this.rgba,
-      a = ((n / 0x1000000) | 0) / 255 * Math.min(1, this.globalAlpha)
+    const n = this.rgb,
+      a = this.globalAlpha
     if (x0 >= x1 || y0 >= y1 || a <= 0) return
     const d = this.data,
       t = table(),
@@ -234,7 +225,6 @@ export function rasterIn(ctx: CanvasRenderingContext2D, points: Point[]) {
 /** Plot rasterized pixels with a square brush, ignoring the transform. */
 export function plot(ctx: Paint, pixels: Int16Array, color: string, brush = 1, open?: Uint8Array) {
   ctx.save()
-  ctx.setTransform(1, 0, 0, 1, 0, 0)
   ctx.fillStyle = color
   const o = (brush - 1) >> 1
   for (let i = 0; i < pixels.length; i += 2)
@@ -261,13 +251,10 @@ export function dash(
   offset: number,
   open?: Uint8Array,
 ) {
-  ctx.save()
-  ctx.setTransform(1, 0, 0, 1, 0, 0)
   for (let i = 0, k = 0; i < pixels.length; i += 2, k++) {
     const phase = (((k * step + offset) % period) + period) % period
     if (phase < on && (!open || open[k])) ctx.fillRect(pixels[i], pixels[i + 1], 1, 1)
   }
-  ctx.restore()
 }
 
 /** A via: a ring of four pixels round a dark drill hole. */
@@ -285,16 +272,10 @@ export function via(ctx: CanvasRenderingContext2D, x: number, y: number) {
 
 /** A rectangle outline on whole device pixels. */
 export function frame(ctx: Paint, { x, y, w, h }: { x: number; y: number; w: number; h: number }) {
-  const X0 = x,
-    Y0 = y,
-    X1 = x + w,
-    Y1 = y + h
-  ctx.save()
-  ctx.fillRect(X0, Y0, X1 - X0, 1)
-  ctx.fillRect(X0, Y1 - 1, X1 - X0, 1)
-  ctx.fillRect(X0, Y0, 1, Y1 - Y0)
-  ctx.fillRect(X1 - 1, Y0, 1, Y1 - Y0)
-  ctx.restore()
+  ctx.fillRect(x, y, w, 1)
+  ctx.fillRect(x, y + h - 1, w, 1)
+  ctx.fillRect(x, y, 1, h)
+  ctx.fillRect(x + w - 1, y, 1, h)
 }
 
 /** Where a grid of LEDs lands for a box in device pixels: origin and pitch. */
@@ -317,17 +298,13 @@ for (const [c, rows] of Object.entries({
   0: '111 101 101 101 111', 1: '010 110 010 010 111', 2: '110 001 010 100 111', 3: '110 001 010 001 110',
   4: '101 101 111 001 001', 5: '111 100 110 001 110', 6: '011 100 110 101 010', 7: '111 001 010 010 010',
   8: '010 101 010 101 010', 9: '010 101 011 001 110',
-  ' ': '000 000 000 000 000', '/': '001 001 010 100 100', '.': '000 000 000 000 010',
+  ' ': '000 000 000 000 000', '/': '001 001 010 100 100',
   // Taller than the rest: the stroke runs a pixel past the S at each end.
   $: '010 011 100 010 001 110 010',
-  '-': '000 000 111 000 000', ':': '000 010 000 010 000', '·': '000 000 010 000 000', '+': '000 010 111 010 000',
-  '(': '010 100 100 100 010', ')': '010 001 001 001 010', '%': '101 001 010 100 101', '×': '000 101 010 101 000',
-  '=': '000 111 000 111 000', ',': '000 000 000 010 100', "'": '010 010 000 000 000', '?': '110 001 010 000 010',
-  '!': '010 010 010 000 010', '#': '101 111 101 111 101', '→': '010 001 111 001 010', '>': '100 010 001 010 100',
-  '<': '001 010 100 010 001', '_': '000 000 000 000 111',
+  '-': '000 000 111 000 000', '·': '000 000 010 000 000', '→': '010 001 111 001 010',
 }))
   micro[c] = rows.split(' ').map((r) => parseInt(r, 2))
-const same: Record<string, string> = { '–': '-', '—': '-', '•': '·' }
+const same: Record<string, string> = { '–': '-' }
 // Big print borrows the inspector font's extras where the panel has none.
 const wide: Record<string, number[]> = {
   $: [12, 31, 48, 48, 30, 3, 3, 62, 12],
@@ -341,12 +318,8 @@ const wide: Record<string, number[]> = {
  */
 export function print(ctx: Paint, s: string, X: number, Y: number, big = false, unit = 1) {
   const [cw, ch, advance] = big ? [6, 9, 7] : [3, 5, 4]
-  ctx.save()
-  ctx.setTransform(1, 0, 0, 1, 0, 0)
-  ctx.shadowBlur = 0
-  ctx.shadowColor = 'transparent'
   for (const c of [...s].map((c) => same[c] ?? c)) {
-    const rows = big ? (glyph(c) ?? wide[c] ?? glyph(c.toUpperCase())) : micro[c.toUpperCase()]
+    const rows = big ? (glyph(c) ?? wide[c]) : micro[c.toUpperCase()]
     // A glyph taller than the cell overhangs it by a row at each end.
     const top = rows ? (ch - rows.length) / 2 : 0
     if (rows)
@@ -355,7 +328,6 @@ export function print(ctx: Paint, s: string, X: number, Y: number, big = false, 
           if ((rows[r] >> (cw - 1 - k)) & 1) ctx.fillRect(X + k * unit, Y + (top + r) * unit, unit, unit)
     X += advance * unit
   }
-  ctx.restore()
 }
 
 /** How wide a string prints, in pixels. */

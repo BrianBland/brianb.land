@@ -25,22 +25,25 @@ const favicon = new Favicon(machine)
 const display = new Display(machine),
   glass = new Glass(machine, screen)
 const board = new Board(machine, boardEl.getContext('2d')!, display)
-const inspector = new Inspector(machine, display, board)
+const terminal = new Console(machine)
+const inspector = new Inspector(machine, display, board, terminal)
 const motion = matchMedia('(prefers-reduced-motion: reduce)')
 const timing = board.timing
 const synth = new Synth(r, timing, machine.analog)
 const contact = new Interference(inspector)
-const terminal = new Console(machine)
 const clock = new Clock()
 const ambience = new Ambience(r)
 const text = $('text'),
   address = $<HTMLInputElement>('address')
 const audio = $('audio')
 const audioLabel = audio.querySelector('span')!
+/** Whether music was playing before the latest press, which can start it by unlocking audio. */
+let played = false
 for (const type of ['pointerdown', 'touchstart', 'touchend', 'click'])
   window.addEventListener(
     type,
     (e) => {
+      if (type === 'pointerdown') played = synth.playing
       if (e instanceof PointerEvent && e.pointerType === 'touch' && type === 'pointerdown') return
       if (!(e.target instanceof Element && e.target.closest('#audio, #music'))) synth.unlock()
     },
@@ -51,10 +54,6 @@ document.addEventListener('visibilitychange', () => {
 })
 audio.onclick = () => music()
 inspector.onAudition = (address) => synth.audition(address)
-inspector.onEdit = () => {
-  // Panel switches are external controls and remain available after a bad edit.
-  r[M.mode] = 2
-}
 let mode = -1
 $('shuffle').onclick = () => shuffle()
 function ui() {
@@ -85,7 +84,6 @@ function ui() {
       screen.blur()
     }
     if (mode === 2) {
-      contact.idle = 0
       inspector.back()
       screen.blur()
     }
@@ -128,14 +126,11 @@ window.addEventListener('popstate', () => {
 terminal.onDevice = (action, gesture) => {
   if (action === 'shuffle') return shuffle()
   // Audio can only start inside a user gesture, such as pressing Enter.
-  if (action === 'music' && (!synth.playing || !r[M.sound])) {
+  if (action === 'music' && !synth.playing) {
     if (!r[M.sound] || gesture) music()
     return
   }
-  if (action === 'mute') {
-    if (r[M.sound]) music()
-    return
-  }
+  if (action === 'mute') return synth.mute()
   if (action === 'hardware' && glass.mode === 0) {
     r[M.stress] = 255
     glass.collapse(true)
@@ -235,8 +230,9 @@ screen.addEventListener('pointerup', (e) => {
     // The status corner is the firmware's; a halted CPU doesn't answer it.
     const action = cpu() ? statusAt(x, y) : undefined
     if (!action) return
-    if (action === 'music') music()
-    else if (action === 'shuffle') shuffle()
+    if (action === 'music') {
+      if (synth.playing === played) music()
+    } else if (action === 'shuffle') shuffle()
     else timelapse()
   } else if (overPrompt(x, y)) {
     // Bring up a keyboard on touch screens.
@@ -333,7 +329,6 @@ function animate(ms: number) {
         // Expose individual instructions while the CPU is under the lens.
         if (++divider === 6) {
           divider = 0
-          machine.waiting = false
           machine.step()
         }
       } else machine.frame()

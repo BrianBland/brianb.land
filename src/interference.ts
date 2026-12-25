@@ -1,5 +1,5 @@
 import { F, M, hex } from './machine.ts'
-import { chips, led, rows } from './memory.ts'
+import { chips, rows } from './memory.ts'
 import type { Board } from './board.ts'
 import type { Inspector } from './inspector.ts'
 import { nearest, ports } from './signals.ts'
@@ -17,10 +17,8 @@ export function inputSample(r: Uint8Array, a: Uint8Array, x: number, y: number, 
   r[M.pressure] = sample(p, a[F.modP], t * 12)
 }
 
-type CircuitBoard = Pick<Board, 'traces' | 'targets' | 'machine' | 'signals' | 'touched'> & {
+type CircuitBoard = Pick<Board, 'traces' | 'targets' | 'machine' | 'signals' | 'touched' | 'led'> & {
   display: { pixels: { width: number; height: number } }
-  /** The LED under a point on a memory chip, as drawn. */
-  led?: Board['led']
 }
 export class Circuit {
   board: CircuitBoard
@@ -125,7 +123,7 @@ export class Circuit {
     // Memory chips: the LED under the finger is the bit that flips.
     const chip = id === 11 ? 4 : id >= 1 && id <= 4 && !(id === 1 && lane >= 0) ? id - 1 : -1
     if (chip >= 0) {
-      const { row, col } = b.led?.(chip, u, v) ?? led(chip, u, v)
+      const { row, col } = b.led(chip, u, v)
       b.touched = { chip, row, col, until: performance.now() / 1000 + 0.8 }
       return flip(rows(chip)[row], 7 - col, chips[chip])
     }
@@ -156,11 +154,9 @@ export class Circuit {
             ' → ' +
             hex(r[start]),
         )
-        if (id === 5) {
-          s.pulse(26 + (track % 6))
-          // A short on the display bus reaches the actual board scanout.
-          this.after(0.3, () => this.inject(6, u, v))
-        }
+        s.pulse(26 + (track % 6))
+        // A short on the display bus reaches the actual board scanout.
+        this.after(0.3, () => this.inject(6, u, v))
         break
       }
       case 6: {
@@ -349,7 +345,7 @@ export class Interference extends Circuit {
     this.y = y
   }
   private inspect() {
-    if (!this.active || this.dragging || this.part < 0 || this.inspector.view !== -1) return
+    if (this.inspector.view !== -1) return
     this.cancel()
     this.board.signals.heat = 0
     this.inspector.open(this.part)

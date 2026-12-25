@@ -165,9 +165,7 @@ export function landscape(
     }
   }
   /** Buildings from the architecture registers, standing on whatever is below. */
-  let built = false
   function city() {
-    built = true
     const [form, height, width, spread] = Array.from(arch)
     if (!height) return
     const wave = form & 3,
@@ -411,7 +409,7 @@ export function landscape(
       )
     }
   }
-  if (!built) city()
+  if (world !== 2) city()
   if (flags & 128) {
     // Still water, with narrow broken bands of reflected light.
     for (let y = edge; y < h; y++) {

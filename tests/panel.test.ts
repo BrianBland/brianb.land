@@ -2,8 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { bleed, fracture } from '../src/glass/cracks.ts'
 import { Membrane } from '../src/glass/membrane.ts'
-import { Machine, M } from '../src/machine.ts'
-import { landscape, random } from '../src/landscape.ts'
+import { landscape } from '../src/landscape.ts'
 test('a pressed membrane deepens under load, lags in the fluid and settles flat', () => {
   const m = new Membrane()
   m.resize(60, 40)
@@ -47,21 +46,6 @@ test('cracks radiate from the impact and cut the glass into shards', () => {
   const extent = (fr: typeof f) =>
     Math.max(...fr.cracks.flatMap((c) => c.points.map(([x, y]) => Math.hypot(x - 0.5, (y - 0.5) * 0.75))))
   assert.ok(extent(f) > extent(small))
-})
-test('automatic scenes stay within normal ranges even after extreme memory edits', () => {
-  const m = new Machine(),
-    rng = random(98)
-  for (let i = 0; i < 120; i++) {
-    const previous = m.ram[M.world] & 3
-    m.write(M.width, 255)
-    m.write(M.height, 255)
-    m.write(M.sky, 0xff)
-    m.reroll(rng)
-    assert.equal(m.ram[M.sky], 0x88)
-    assert.notEqual(m.ram[M.world] & 3, previous)
-    assert.ok(m.ram[M.height] >= 57 && m.ram[M.height] <= 71)
-    assert.ok(m.ram[M.width] >= 53 && m.ram[M.width] <= 76)
-  }
 })
 test('extreme dimensions produce valid distinct pixel buffers in all settings', () => {
   for (const flags of [0xcc, 0x09, 0x89, 0x8a, 0x9b]) {
