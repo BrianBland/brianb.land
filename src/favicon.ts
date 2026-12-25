@@ -24,6 +24,9 @@ export class Favicon {
   /** Repaint when the icon, the palette or the daylight changed, a few times a second at most. */
   update(time: number, palette: Uint8Array, day: Daylight | null, brightness = 1) {
     if (!this.link || time - this.last < 0.2) return
+    // The page's own icon stays until the firmware has drawn this one, down to
+    // its last pixel, and the LCD has mixed the colours.
+    if (this.drawn < 0 && !(day && this.machine.ram[M.icon + SIZE * SIZE - 1])) return
     const light =
       (day ? Math.round(day.light * 32) * 64 + Math.round(day.rain * 32) : 0) + Math.round(brightness * 32) * 4096
     const same =
