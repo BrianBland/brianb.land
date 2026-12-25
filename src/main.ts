@@ -135,10 +135,7 @@ terminal.onDevice = (action, gesture) => {
     if (!r[M.sound] || gesture) music()
     return
   }
-  if (action === 'mute') {
-    if (r[M.sound]) music()
-    return
-  }
+  if (action === 'mute') return synth.mute()
   if (action === 'hardware' && glass.mode === 0) {
     r[M.stress] = 255
     glass.collapse(true)

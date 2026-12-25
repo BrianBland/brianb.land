@@ -150,9 +150,14 @@ export class Synth {
     }
   }
   toggle() {
-    this.ram[M.sound] = this.playing ? 0 : 1
-    if (this.ram[M.sound]) this.unlock(true)
-    else this.session(false)
+    if (this.playing) return this.mute()
+    this.ram[M.sound] = 1
+    this.unlock(true)
+    this.updateMute()
+  }
+  mute() {
+    this.ram[M.sound] = 0
+    this.session(false)
     this.updateMute()
   }
   unlock(explicit = false) {

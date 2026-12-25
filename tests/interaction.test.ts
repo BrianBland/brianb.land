@@ -140,6 +140,13 @@ test('the play control retries a suspended audio context without clearing the so
   assert.equal(synth.playing, true)
 })
 
+test('mute turns the sound off even before any has played', () => {
+  const r = new Machine().ram
+  assert.equal(r[M.sound], 1)
+  new Synth(r).mute()
+  assert.equal(r[M.sound], 0)
+})
+
 test('the score can pin each bar and melodic step while other cells still follow the scene', () => {
   const machine = new Machine()
   const r = machine.ram
