@@ -10,9 +10,8 @@
   box-sizing: border-box;
 }
 :root {
-  font:
-    500 14px 'IBM Plex Mono',
-    monospace;
+  /* Plex is named only where its text shows, so a first visit doesn't download it. */
+  font: 500 14px monospace;
   color: #e2fff4;
   background: #04090e;
   --green: #58ffb4;
@@ -258,6 +257,7 @@ a {
   white-space: nowrap;
 }
 #text:focus-within {
+  font-family: 'IBM Plex Mono', monospace;
   clip-path: none;
   width: auto;
   height: auto;
@@ -305,4 +305,7 @@ footer .offscreen:not(:focus-visible) {
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+footer .offscreen:focus-visible {
+  font-family: 'IBM Plex Mono', monospace;
 }
