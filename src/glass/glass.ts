@@ -232,6 +232,8 @@ export class Glass {
         ctx.fill()
       }
     this.compositor.cracks(canvas)
+    // The texture has them now. Shrink the canvas, or it keeps a second full screen.
+    canvas.width = canvas.height = 1
   }
 
   collapse(keyboard = false) {
@@ -269,6 +271,8 @@ export class Glass {
     this.fractures = []
     this.stuck = []
     this.severed.fill(0)
+    // The crack map is one blank pixel by now. Let it replace the full-screen texture.
+    this.compositor.cracks(this.crackImage)
   }
 
   update(dt: number, time: number, still: boolean) {

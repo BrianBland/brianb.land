@@ -124,9 +124,8 @@ export class Board {
     style.height = Math.round(h * dpr) * this.art + 'px'
     style.imageRendering = 'pixelated'
     // Whole device pixels per art pixel on the overlay, too.
-    const real = (this.screenDpr = Math.max(1, Math.round(this.art * window.devicePixelRatio)) / this.art)
-    this.screens.width = Math.round(w * dpr) * Math.round(this.art * real)
-    this.screens.height = Math.round(h * dpr) * Math.round(this.art * real)
+    this.screenDpr = Math.max(1, Math.round(this.art * window.devicePixelRatio)) / this.art
+    this.release()
     this.screens.style.width = style.width
     this.screens.style.height = style.height
     this.ctx.canvas.width = this.background.width = Math.round(w * dpr)
@@ -459,7 +458,6 @@ export class Board {
     this.snapped = -Infinity
     this.boxes = this.targets.map((t) => this.box(t))
     this.vignette = null
-    this.stale = true
     // Traces run under the parts: only the stretches on open board light up.
     const under = this.parts.map((p) => this.box(p))
     for (const t of this.traces) {
@@ -487,7 +485,18 @@ export class Board {
     return { row: clamp((Y - oy) / pitchY), col: clamp((X - ox) / pitchX) }
   }
 
+  /** Give back the overlay, a full screen of device pixels, until the next draw. */
+  release() {
+    this.screens.width = this.screens.height = 0
+    this.stale = true
+  }
+
   draw(now: number, still: boolean) {
+    if (!this.screens.width) {
+      const scale = Math.round(this.art * this.screenDpr)
+      this.screens.width = this.frame.width * scale
+      this.screens.height = this.frame.height * scale
+    }
     const time = still ? 0 : this.timing.time
     const ctx = this.ctx,
       m = this.machine,
