@@ -33,7 +33,8 @@ export class Favicon {
     this.drawn = this.machine.iconRevision
     this.light = light
     this.palette.set(palette)
-    const ctx = this.canvas.getContext('2d')!
+    // Kept in memory: reading a GPU canvas back for toDataURL stalls the page.
+    const ctx = this.canvas.getContext('2d', { willReadFrequently: true })!
     const image = ctx.createImageData(SIZE * SCALE, SIZE * SCALE)
     const r = this.machine.ram
     // The LCD's daytime wash runs from colour 9 overhead to 13 at the horizon,
