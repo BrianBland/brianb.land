@@ -18,10 +18,7 @@ _start:
   addi t0, t0, 1
   j 1b
 2:
-  jal ra, main
-3:
-  ecall
-  j 3b
+  j main
 
 # RV32E has no multiplier. Compilers fold loops into multiplies anyway.
 .section .text.mulsi3, "ax"
