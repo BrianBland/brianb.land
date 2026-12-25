@@ -69,6 +69,7 @@ function ui() {
   if (mode !== r[M.mode]) {
     contact.cancel()
     mode = r[M.mode]
+    if (mode === 0) board.release()
     $('hardware').hidden = mode !== 2
     screen.hidden = mode === 2
     $('repair').hidden = mode !== 2
