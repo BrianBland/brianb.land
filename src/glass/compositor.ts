@@ -54,6 +54,8 @@ export class Compositor {
   private bleedOn = false
   private membraneLive = false
   private frameSize = [0, 0]
+  /** The browser took the context away and gave it back empty. */
+  onRestore?: () => void
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas
@@ -69,7 +71,7 @@ export class Compositor {
     if (!this.gl) this.ctx2d = canvas.getContext('2d')
     canvas.addEventListener('webglcontextlost', (e) => e.preventDefault())
     canvas.addEventListener('webglcontextrestored', () => {
-      if (this.gl) this.setup(this.gl)
+      if (this.gl && this.setup(this.gl)) this.onRestore?.()
     })
   }
 
@@ -120,6 +122,7 @@ export class Compositor {
       gl.texImage2D(gl.TEXTURE_2D, 0, internal, 1, 1, 0, format, type, data)
     }
     this.membraneSize = [1, 1]
+    this.frameSize = [0, 0]
     const count = gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS)
     for (let i = 0; i < count; i++) {
       const name = gl.getActiveUniform(program, i)!.name.replace(/\[0\]$/, '')

@@ -54,6 +54,8 @@ export class Glass {
   constructor(machine: Machine, canvas: HTMLCanvasElement) {
     this.machine = machine
     this.compositor = new Compositor(canvas)
+    // Send the cracks again.
+    this.compositor.onRestore = () => this.resize(this.geometry)
   }
   /** Something on the panel is still moving and needs every frame drawn. */
   /** Pressed, cracked or mid-transition: the scene should hold still. */
