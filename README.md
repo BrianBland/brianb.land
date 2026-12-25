@@ -18,6 +18,7 @@ npm run dev        # dev server
 npm test
 npm run build      # static site in dist/
 npm run serve      # serve dist/ locally, with the 404 fallback
+npm run look       # screenshots of the LCD and board in shots/
 npm run deploy     # build and publish to Cloudflare (wrangler.jsonc)
 npm run standalone # single-file offline copy in preview/
 ```
